@@ -6,6 +6,7 @@ import DOMPurify from 'dompurify'
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { newDocument, safeName, articleTitle, withoutLineNumbers } from './model.js'
 import { $, all, toast, el } from './ui.js'
+import { imageResolver, isMarkdown, prepareMarkdown } from './markdownImport.js'
 import { htmlToPlainText } from './utils/htmlText.js'
 
 const converter = new TurndownService({
@@ -62,9 +63,34 @@ export async function readImage(file) {
   if (!type) throw new Error('仅支持 PNG、JPEG、GIF、WebP、AVIF 图片')
   return dataUrl(new Blob([file], { type: 'image/' + type }))
 }
+// 只读取文中用到的文件。重复引用共用一份数据，补图时保留旧图片的编号。
+export async function attachPictures(text, files, { manuscript, start = 0 } = {}) {
+  const find = imageResolver(files.filter(isImage), manuscript)
+  const photos = scanPhotos(text)
+  const ids = new Map()
+  const images = []
+  const replacements = new Map()
+  for (const photo of photos) {
+    const { src } = photo
+    const inline = manuscript && /^data:image\/(png|jpe?g|gif|webp|avif);base64,/i.test(src)
+    const image = inline ? src : find(src)
+    if (!image || (!manuscript && src === 'assets/mangrove.jpg')) continue
+    if (!ids.has(image)) {
+      ids.set(image, start + images.length)
+      images.push(inline ? src : await readImage(image))
+    }
+    replacements.set(photo, ids.get(image))
+  }
+  const changed = rewritePhotos(text, photos, (photo) =>
+    replacements.has(photo)
+      ? photoMarkup(photo.caption, 'pasted:' + replacements.get(photo), photo.source)
+      : photo.raw,
+  )
+  return { text: changed, images, matched: replacements.size }
+}
 const MAX_ARCHIVE = 256 * 1024 * 1024
 export async function loadFiles(files, style, approveStrip = () => false) {
-  const manuscripts = files.filter((f) => /\.(md|markdown|txt|html?|zip)$/i.test(f.name))
+  const manuscripts = files.filter((f) => isMarkdown(f) || /\.(txt|html?|zip)$/i.test(f.name))
   if (manuscripts.length !== 1) throw new Error('每次请导入一篇文章，可以同时选择相关图片')
   const file = manuscripts[0]
   if (file.size > MAX_ARCHIVE) throw new Error('稿件超过 256 MB，请拆分后导入')
@@ -73,7 +99,7 @@ export async function loadFiles(files, style, approveStrip = () => false) {
   let references = {}
   let author = '',
     summary = '',
-    name = file.name.replace(/\.[^.]+$/, '')
+    name = file.name.replace(/(?:\.(?:md|markdown|mdown|mkd)\.txt|\.[^.]+)$/i, '')
   if (/\.zip$/i.test(file.name)) {
     let total = 0
     const pack = unzipSync(new Uint8Array(await file.arrayBuffer()), {
@@ -101,10 +127,13 @@ export async function loadFiles(files, style, approveStrip = () => false) {
   } else {
     text = await file.text()
     if (/\.html?$/i.test(file.name)) text = pasteHTML(text)
-    else if (/\.m(?:d|arkdown)$/i.test(file.name)) {
-      const original = text.replace(/\r\n?/g, '\n')
+    else {
+      const original = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
       const cleaned = withoutLineNumbers(original)
-      if (cleaned !== original && approveStrip()) text = cleaned
+      const prepared = prepareMarkdown(cleaned !== original && approveStrip() ? cleaned : original)
+      text = prepared.text
+      author = prepared.author
+      summary = prepared.summary
     }
   }
   if (!/\.zip$/i.test(file.name) && text.includes('<!--fig:')) style = { ...style, autoFigure: true }
@@ -117,21 +146,8 @@ export async function loadFiles(files, style, approveStrip = () => false) {
       /* 损坏的注释保留在原文中 */
     }
   }
-  const images = []
-  const ids = new Map()
-  for (const img of attachments) {
-    if (ids.has(img.name)) throw new Error('图片文件名重复，请改名再导入')
-    ids.set(img.name, images.push(await readImage(img)) - 1)
-  }
-  text = text.replace(/\r\n?/g, '\n')
-  text = rewritePhotos(text, scanPhotos(text), ({ caption, src, source, raw }) => {
-    if (/^https?:/i.test(src)) return raw
-    if (/^data:image\/(png|jpe?g|gif|webp|avif);base64,/i.test(src))
-      return photoMarkup(caption, 'pasted:' + (images.push(src) - 1), source)
-    const filename = resolveLocalName(src)
-    return ids.has(filename) ? photoMarkup(caption, 'pasted:' + ids.get(filename), source) : raw
-  })
-  return newDocument(text.replace(/\r\n?/g, '\n'), { style, images, name, author, summary, references })
+  const article = await attachPictures(text.replace(/\r\n?/g, '\n'), attachments, { manuscript: file })
+  return newDocument(article.text, { style, images: article.images, name, author, summary, references })
 }
 let demoURL
 async function exampleImage() {

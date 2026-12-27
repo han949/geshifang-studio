@@ -8,13 +8,14 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src 'self' data: blob: https: http:;style-src 'self' 'unsafe-inline';connect-src 'self' data: https://api.crossref.org https://api.datacite.org;object-src 'none';base-uri 'none';form-action 'none'">
   <title>格式坊 · 公众号排版</title>
   <link rel="icon" href="./mark.svg">
-  <link rel="stylesheet" href="./studio.css">
-  <script type="module" src="./app.js"></script>
+  <link rel="stylesheet" href="./studio.css?v=VERSION">
+  <script type="module" src="./app.js?v=VERSION"></script>
 </head>
 <body data-pane="editor">
   <header id="top">
     <div class="brand"><img src="./mark.svg" width="34" height="34" alt="">格式坊</div>
     <span class="vline"></span>
+    <button id="import" title="打开 Markdown 文件，也可直接拖入（Ctrl + O）" aria-keyshortcuts="Control+O Meta+O"><i data-icon="FileUp"></i>导入 MD</button>
     <div class="new-group"><button id="new" title="新建空白文章"><i data-icon="Plus"></i><span>新建</span></button><button id="outline" title="用提纲新建文章"><i data-icon="ChevronDown" class="tiny"></i></button></div>
     <button id="drafts" title="打开草稿箱"><i data-icon="FolderOpen"></i><span>草稿箱</span></button>
     <span id="status" role="status"></span>
@@ -36,7 +37,10 @@
       <div class="bar">
         <h2><i data-icon="SquarePen"></i>Markdown 编辑</h2>
         <span class="space"></span>
-        <button id="import" title="从文件导入"><i data-icon="FileUp"></i>导入</button>
+        <div class="folder-group">
+          <button id="folder" title="打开包含 Markdown 和配图的文章文件夹"><i data-icon="FolderOpen"></i>导入文件夹</button>
+          <button id="importOptions" title="更多导入方式" aria-haspopup="true"><i data-icon="ChevronDown" class="tiny"></i></button>
+        </div>
         <button class="icon" id="search" title="查找与替换 (Ctrl + F)"><i data-icon="Search"></i></button>
         <button class="icon focus" title="专注编辑"><i data-icon="Maximize2"></i></button>
       </div>
@@ -85,6 +89,10 @@
         <span class="vline"></span>
         <button class="icon focus" title="放大预览"><i data-icon="Maximize2"></i></button>
       </div>
+      <div id="missingNotice" hidden role="status">
+        <span id="missingCount"></span>
+        <button id="supplement" title="选择文章或配图文件夹，按文中路径补图，保留当前编辑"><i data-icon="FolderOpen"></i>选择配图文件夹</button>
+      </div>
       <div id="canvas">
         <div id="paper">
           <div id="article-head">
@@ -131,7 +139,10 @@
       <footer><button id="saveTemplate" class="outline"><i data-icon="BookmarkPlus"></i>保存为模板</button></footer>
     </aside>
   </main>
-  <input id="files" hidden type="file" multiple accept=".md,.markdown,.txt,.html,.htm,.zip,image/png,image/jpeg,image/gif,image/webp">
+  <input id="mdFile" hidden type="file" accept=".md,.markdown,.mdown,.mkd,.txt,text/markdown,text/plain">
+  <input id="articleFolder" hidden type="file" webkitdirectory multiple>
+  <input id="assetFolder" hidden type="file" webkitdirectory multiple>
+  <input id="files" hidden type="file" multiple accept=".md,.markdown,.mdown,.mkd,.txt,.html,.htm,.zip,image/png,image/jpeg,image/gif,image/webp,image/avif">
   <input id="photo" hidden type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp">
   <input id="jsonfile" hidden type="file" accept=".json">
   <div id="menu" hidden></div>

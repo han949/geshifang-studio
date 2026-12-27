@@ -418,6 +418,8 @@ try {
 
   const { checkScience } = await import('./accept-science.mjs')
   await checkScience({ page, click, text, wait, waitText, edit, clipboard, file, logged })
+  const { checkMarkdownImport } = await import('./accept-import.mjs')
+  await checkMarkdownImport({ page, click, wait, waitText, clipboard, logged })
   const old = await browser.newContext()
   const oldPage = await old.newPage()
   watch(oldPage)

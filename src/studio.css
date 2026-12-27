@@ -214,9 +214,26 @@ a.button.primary:hover {
   z-index: 2;
   background: var(--bg);
 }
+#top #import {
+  color: var(--blue);
+  background: var(--tint);
+  font-weight: 600;
+  width: auto;
+  padding: 0 12px;
+}
+#top #import:hover {
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.folder-group,
 .new-group {
   display: flex;
   align-items: center;
+}
+#folder {
+  padding-inline: 5px 3px;
+}
+#importOptions {
+  padding-inline: 4px;
 }
 #new {
   padding-right: 4px;
@@ -512,6 +529,34 @@ main > aside {
   color: var(--blue);
   background: var(--bg);
   box-shadow: 0 1px 4px #1f33561c;
+}
+#missingNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 12px 5px 16px;
+  background: color-mix(in srgb, var(--warn) 8%, var(--bg));
+  color: var(--warn);
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+#supplement {
+  color: var(--blue);
+  padding: 0 5px;
+  height: 30px;
+  font-size: 13px;
+}
+#modal .manuscript {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  padding: 12px 8px;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
 }
 #canvas {
   flex: 1;
@@ -844,6 +889,12 @@ body[data-focus] .focus {
   color: var(--blue);
 }
 @media (max-width: 1160px) {
+  #status {
+    display: none;
+  }
+  #editor .bar {
+    gap: 2px;
+  }
   main {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 248px;
   }
@@ -881,7 +932,11 @@ body[data-focus] .focus {
   }
 }
 @media (max-width: 1000px) {
-  #status {
+  #top #import {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  #editor .bar h2 svg {
     display: none;
   }
   #top .vline {
@@ -952,11 +1007,7 @@ body[data-focus] .focus {
   #top {
     height: 56px;
   }
-  #status {
-    display: flex;
-    font-size: 11px;
-    margin: 0;
-  }
+
   .switcher span {
     display: inline;
   }
@@ -964,7 +1015,12 @@ body[data-focus] .focus {
     padding: 12px;
   }
 }
-@media (max-width: 730px) {
+@media (max-width: 850px) {
+  #top #import {
+    font-size: 13px;
+    gap: 4px;
+    padding-inline: 6px;
+  }
   #top {
     padding-inline: 10px;
     gap: 4px;
@@ -1023,7 +1079,20 @@ body[data-focus] .focus {
     height: calc(39px + env(safe-area-inset-bottom));
   }
 }
-@media (max-width: 400px) {
+@media (max-width: 510px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  #top #import svg {
+    display: none;
+  }
+  #top {
+    gap: 2px;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 425px) {
   #copy svg,
   .tools .vline {
     display: none;
@@ -1042,10 +1111,23 @@ body[data-focus] .focus {
     padding-top: 14px;
   }
 }
-@media (max-width: 355px) {
+@media (max-width: 370px) {
   .brand {
-    font-size: 0;
-    gap: 0;
+    display: none;
+  }
+  #editor .bar {
+    padding-inline: 8px 4px;
+  }
+  #folder svg {
+    display: none;
+  }
+}
+@media (max-width: 345px) {
+  #top > button {
+    width: 25px;
+  }
+  #top {
+    padding-inline: 3px;
   }
 }
 @media print {
@@ -1063,6 +1145,7 @@ body[data-focus] .focus {
     border: 0;
     box-shadow: none;
   }
+  #missingNotice,
   #top,
   #mobile,
   #editor,

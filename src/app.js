@@ -2,6 +2,8 @@ import { $, all, on, icon, el, action, initUI, toast, protect, menu, modal, clos
 import { newDocument, cleanStyle, withLayout, setTitle, articleTitle, safeName } from './model.js'
 import {
   openStudio,
+  isTemporary,
+  useTemporaryDrafts,
   hydrateDocument,
   demo,
   localGet,
@@ -14,6 +16,7 @@ import {
   snapshot,
   listTitle,
 } from './store.js'
+import { bindImports, showMissingImages } from './importUI.js'
 import { setupEditor, syncScroll } from './editor.js'
 import { setupStyle } from './settings.js'
 import { render, ready, review } from './render.js'
@@ -24,7 +27,7 @@ import {
   portableMd,
   pasteHTML,
   loadFiles,
-  isImage,
+  attachPictures,
   readImage,
   download,
   resolveLocalName,
@@ -46,6 +49,10 @@ let rendered = false,
   lastSaved = 0,
   lastSnapshot = 0
 function status(label, warning = false) {
+  if (isTemporary()) {
+    label = '临时排版，请导出'
+    warning = true
+  }
   $('status').replaceChildren(icon(warning ? 'CloudOff' : 'CloudCheck'), document.createTextNode(label))
   $('status').classList.toggle('error', warning)
 }
@@ -73,6 +80,7 @@ function redraw() {
   rendered = false
   try {
     render(doc)
+    showMissingImages()
     workbench.refresh()
     rendered = true
   } catch (err) {
@@ -102,13 +110,14 @@ function checkpoint() {
   return snapshot(doc).then(() => (lastSnapshot = Date.now()))
 }
 async function saveVersion() {
+  if (isTemporary()) return toast('浏览器存储不可用，请导出备份', true)
   if (!(await save())) return
   await checkpoint()
   toast('已保存当前版本')
 }
 const editor = setupEditor({
   change: (text) => change({ text }),
-  files: handleFiles,
+  files: (selected) => handleFiles(selected),
   pasteHTML,
   ai: assist,
 })
@@ -122,7 +131,7 @@ function show(next) {
   dirty = false
   lastSaved = doc.updated
   lastSnapshot = Date.now()
-  localSet('current', doc.id)
+  if (!isTemporary()) localSet('current', doc.id)
   editor.load(doc.text)
   $('canvas').scrollTop = 0
   refresh()
@@ -137,6 +146,7 @@ async function switchTo(next, create = false) {
   show(next)
   setPane('editor')
   if (!doc.text) editor.focus()
+  return true
 }
 function startBlank() {
   if (!doc.text.trim() && !doc.name && !doc.images.length) {
@@ -165,7 +175,10 @@ async function showDrafts() {
     action('FileUp', '导入', () => $('files').click(), 'outline'),
     action('BookOpen', '载入示例', () => switchTo(demo(), true), 'outline'),
   )
-  area.append(actions, el('h3', '', '当前浏览器 · ' + records.length + ' 篇'))
+  area.append(
+    actions,
+    el('h3', '', (isTemporary() ? '当前标签页 · ' : '当前浏览器 · ') + records.length + ' 篇'),
+  )
   for (const d of records) {
     const row = el('div', 'row')
     const b = action(
@@ -212,10 +225,19 @@ async function showDrafts() {
       )
     area.append(row)
   }
-  area.append(el('p', 'muted', '草稿保存在这台设备当前浏览器中。清理网站数据前，请先导出图文包。'))
+  area.append(
+    el(
+      'p',
+      'muted',
+      isTemporary()
+        ? '临时草稿会在刷新或关闭本页后消失，请先导出备份。'
+        : '草稿保存在这台设备当前浏览器中。清理网站数据前，请先导出图文包。',
+    ),
+  )
 }
 const date = (ms) => new Date(ms).toLocaleString('zh-CN', { hour12: false })
 async function historyPanel() {
+  if (isTemporary()) return toast('当前为临时排版，版本历史不可用，请导出备份', true)
   const versions = await snapshots(doc.id)
   const area = modal('版本历史')
   area.append(
@@ -264,78 +286,59 @@ async function historyPanel() {
     area.append(row)
   }
 }
-async function handleFiles(chosen) {
-  if (!chosen.length) return
+async function insertImages(chosen) {
   const current = doc
-  if (chosen.every(isImage)) {
-    const images = await Promise.all(chosen.map(readImage))
-    if (current !== doc) throw new Error('已切换草稿，请重新插入')
-    const first = doc.images.length
-    const used = new Set()
-    const mapped = rewritePhotos(doc.text, scanPhotos(doc.text), ({ caption, src, source, raw }) => {
-      const index = chosen.findIndex((f) => resolveLocalName(src) === f.name)
-      if (index < 0 || src === 'assets/mangrove.jpg') return raw
-      used.add(index)
-      return photoMarkup(caption, 'pasted:' + (first + index), source)
-    })
-    const md = images
-      .map((data, i) => (used.has(i) ? '' : '![图片](pasted:' + (first + i) + ')'))
-      .filter(Boolean)
-      .join('\n\n')
-    doc.images.push(...images)
-    if (used.size) {
-      editor.replace(mapped + (md ? '\n\n' + md + '\n' : ''))
-      toast('已补齐 ' + used.size + ' 张同名插图')
-    } else editor.insert('\n' + md + '\n')
-    setPane('editor')
-  } else {
-    const next = await loadFiles(chosen, doc.style, () =>
-      confirm(
-        '检测到整篇 Markdown 都带有连续行号。要在导入的副本中移除行号吗？原文件将保持不变，取消则保留行号。',
-      ),
-    )
-    await switchTo(next, true)
-  }
+  const images = await Promise.all(chosen.map(readImage))
+  if (current !== doc) throw new Error('已切换草稿，请重新插入')
+  const first = doc.images.length
+  const used = new Set()
+  const mapped = rewritePhotos(doc.text, scanPhotos(doc.text), ({ caption, src, source, raw }) => {
+    const index = chosen.findIndex((f) => resolveLocalName(src) === f.name)
+    if (index < 0 || src === 'assets/mangrove.jpg') return raw
+    used.add(index)
+    return photoMarkup(caption, 'pasted:' + (first + index), source)
+  })
+  const md = images
+    .map((data, i) => (used.has(i) ? '' : '![图片](pasted:' + (first + i) + ')'))
+    .filter(Boolean)
+    .join('\n\n')
+  doc.images.push(...images)
+  if (used.size) {
+    editor.replace(mapped + (md ? '\n\n' + md + '\n' : ''))
+    toast('已补齐 ' + used.size + ' 张同名插图')
+  } else editor.insert('\n' + md + '\n')
+  setPane('editor')
 }
-for (const id of ['files', 'photo'])
-  on(
-    id,
-    (e) => {
-      const files = [...e.target.files]
-      e.target.value = ''
-      return handleFiles(files)
-    },
-    'change',
+async function supplement(files) {
+  const current = doc,
+    stamp = doc.updated
+  const result = await attachPictures(doc.text, files, { start: doc.images.length })
+  if (current !== doc || stamp !== doc.updated) throw new Error('文章已更改，请重新选择配图文件夹')
+  if (!result.matched) return toast('未匹配到图片，请直接选择存放图片的子文件夹，或将配图拖入页面', true)
+  doc.images.push(...result.images)
+  editor.replace(result.text)
+  closeModal()
+  redraw()
+  toast('已补齐 ' + result.matched + ' 处本地图片')
+}
+async function openManuscript(chosen) {
+  const current = doc
+  const next = await loadFiles(chosen, doc.style, () =>
+    confirm(
+      '检测到整篇 Markdown 都带有连续行号。要在导入的副本中移除行号吗？原文件将保持不变，取消则保留行号。',
+    ),
   )
-const drop = el('div', '', '松开以导入文章或图片')
-drop.id = 'drop'
-drop.hidden = true
-document.body.append(drop)
-document.addEventListener(
-  'dragover',
-  (e) => {
-    if (e.dataTransfer.types.includes('Files')) {
-      e.preventDefault()
-      drop.hidden = false
-    }
-  },
-  true,
-)
-window.addEventListener('dragleave', (e) => {
-  if (!e.relatedTarget) drop.hidden = true
-})
-document.addEventListener(
-  'drop',
-  protect(async (e) => {
-    drop.hidden = true
-    if (!e.dataTransfer.files.length) return
-    e.preventDefault()
-    e.stopPropagation()
-    if ($('dialog').open) closeModal()
-    await handleFiles([...e.dataTransfer.files])
-  }),
-  true,
-)
+  if (current !== doc) throw new Error('已切换草稿，请重新导入')
+  if (!(await switchTo(next, true))) return
+  exitFocus()
+  if (window.matchMedia('(max-width:930px)').matches) setPane('viewer')
+  if (isTemporary()) return toast('临时排版，可复制正文。刷新或关闭前请导出备份', true)
+  if (rendered)
+    toast(
+      $('missingNotice').hidden ? '已排版，可直接复制到公众号' : '正文已排版，请直接选择存放图片的文件夹补图',
+    )
+}
+const handleFiles = bindImports({ open: openManuscript, supplement, insertImages })
 async function copied(text, label) {
   await copyClipboard(text)
   toast(label + '已复制')
@@ -608,13 +611,13 @@ on('references', () => openLibrary(tools))
 on('blocks', () => openComponents(tools))
 on('drafts', showDrafts)
 on('history', historyPanel)
-on('import', () => $('files').click())
 on('help', () => {
   modal(
     '使用格式坊',
     `
     <h3>从原稿到公众号</h3>
-    <p>新建一篇文章，或把 Markdown 文件和配图一起拖进来。首行的 # 标题单独显示在预览顶部。修改左侧原稿，排版会自动更新。</p>
+    <p>点击「导入 MD」或拖入 AI 生成的 .md 文件，预览会立即排版。点「复制到公众号」，在公众号草稿正文中按 Ctrl + V。首行的 # 标题会单独显示，可从「发布检查」复制。</p>
+    <p>带本地配图时，点「导入文件夹」选择包含原稿和图片的文件夹。也可以先导入正文，再点「选择配图文件夹」补图。每次导入都会新建草稿，原文件保持不变。</p>
     <p>点「新建」右侧箭头可选科普、论文或 GIS 提纲。链接框支持 DOI。可直接粘贴截图、Excel 单元格和网页富文本。图片的替代文字会变成图注，点击预览图片可单独保存。</p>
     <p>点「发布检查」复制标题、摘要和正文。到公众号后台分别粘贴，确认图片、表格和公式后发送手机预览，再手动发布。</p>
     <h3>科研写作</h3>
@@ -623,9 +626,10 @@ on('help', () => {
     <h3>常用快捷键</h3><div id="keys"></div>
     <h3>数据与备份</h3>
     <p>稿件和模板只保存在当前浏览器。用图文包在设备之间搬运文章，网络图片需要联网加载。AI 辅助位于编辑工具栏的更多菜单中。</p>
-    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.2.1 · GitHub</a>`,
+    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.2.2 · GitHub</a>`,
   )
   for (const [label, key] of [
+    ['导入 MD', 'Ctrl + O'],
     ['保存版本', 'Ctrl + S'],
     ['复制到公众号', 'Ctrl + Shift + C'],
     ['查找和替换', 'Ctrl + F'],
@@ -640,6 +644,8 @@ on('help', () => {
 })
 on('more', () =>
   menu($('more'), [
+    ['FolderOpen', '导入文章文件夹', () => $('articleFolder').click()],
+    ['FileUp', '选择原稿、配图或 ZIP', () => $('files').click()],
     ['CloudCheck', '保存版本', saveVersion],
     ['History', '版本历史', historyPanel],
     ['Moon', '切换深浅色', () => $('dark').click()],
@@ -653,6 +659,11 @@ document.addEventListener(
     if (e.key === 'Escape') return exitFocus()
     if (!(e.ctrlKey || e.metaKey)) return
     const key = e.key.toLowerCase()
+    if (key === 'o' && !e.shiftKey && !e.altKey) {
+      e.preventDefault()
+      $('mdFile').click()
+      return
+    }
     if (key === 's') {
       e.preventDefault()
       await saveVersion()
@@ -695,7 +706,7 @@ window.addEventListener('beforeunload', (e) => {
 window.addEventListener(
   'focus',
   protect(async () => {
-    if (!doc || dirty) return
+    if (!doc || dirty || isTemporary()) return
     const latest = await getDraft(doc.id)
     if (latest && latest.updated > lastSaved && !dirty) show(latest)
   }),
@@ -708,8 +719,7 @@ async function start() {
     show(await openStudio())
   } catch (err) {
     console.warn('本地存储不可用', err)
-    show(demo())
-    status('存储不可用，请导出', true)
+    show(useTemporaryDrafts())
     toast('当前浏览器无法保存草稿，请导出图文包备份', true)
   }
 }

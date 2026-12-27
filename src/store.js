@@ -6,6 +6,16 @@ const DRAFT = 'articles',
   STYLE = 'styles',
   MEDIA = 'media'
 let db
+
+// 禁用站点存储时仍可打开 Markdown 和复制正文，临时草稿限当前标签页。
+let session
+export const isTemporary = () => Boolean(session)
+export function useTemporaryDrafts() {
+  session = new Map()
+  const initial = demo()
+  session.set(initial.id, structuredClone(initial))
+  return initial
+}
 export function localGet(key, fallback = '') {
   try {
     return localStorage.getItem(DB_NAME + ':' + key) ?? fallback
@@ -142,9 +152,21 @@ export async function hydrateDocument(record) {
   )
   return { ...doc, images }
 }
-export const drafts = async () => recent(await transaction(DRAFT, 'readonly', (s) => s.getAll()))
-export const getDraft = async (id) => hydrateDocument(await read(DRAFT, id))
-export const saveDraft = (doc) => saveContent(DRAFT, doc, (store, item) => store.put(item))
+export const drafts = async () =>
+  recent(
+    session
+      ? structuredClone([...session.values()])
+      : await transaction(DRAFT, 'readonly', (s) => s.getAll()),
+  )
+export const getDraft = async (id) =>
+  session ? structuredClone(session.get(id)) : hydrateDocument(await read(DRAFT, id))
+export async function saveDraft(doc) {
+  if (session) {
+    session.set(doc.id, structuredClone(doc))
+    return
+  }
+  await saveContent(DRAFT, doc, (store, item) => store.put(item))
+}
 export const snapshots = async (id) =>
   recent(await transaction(HISTORY, 'readonly', (s) => s.index('doc').getAll(id)))
 export const templates = async () =>
@@ -152,6 +174,7 @@ export const templates = async () =>
 export const removeTemplate = (id) => transaction(STYLE, 'readwrite', (s) => s.delete(id))
 export const storeTemplate = (id, style) => put(STYLE, { id, style: cleanStyle(style) })
 export async function removeDraft(id) {
+  if (session) return session.delete(id)
   await transaction([DRAFT, HISTORY], 'readwrite', (draft, tx) => {
     draft.delete(id)
     const history = tx.objectStore(HISTORY)
@@ -160,7 +183,7 @@ export async function removeDraft(id) {
   })
 }
 export async function snapshot(doc) {
-  if (!doc.text.trim()) return
+  if (session || !doc.text.trim()) return
   await saveContent(HISTORY, doc, (store, content) => {
     const query = store.index('doc').getAll(content.id)
     query.onsuccess = () => {
