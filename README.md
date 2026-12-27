@@ -2,9 +2,15 @@
 
 面向科研科普、论文解读和 GIS 教程的微信公众号 Markdown 编辑器。在左侧改原稿，右侧调样式，检查手机显示后，把排好的正文粘贴到公众号后台。
 
-**[在线使用](https://han949.github.io/geshifang-studio/)** · [Windows 本地版](https://github.com/han949/geshifang-studio/releases/download/v2.2.0/geshifang-studio-2.2.0-win-x64.zip) · [离线单文件](https://github.com/han949/geshifang-studio/releases/download/v2.2.0/geshifang-studio-2.2.0.html) · [使用指南](#发一篇文章) · [本地运行](#本地运行)
+**[在线使用](https://han949.github.io/geshifang-studio/)** · [Windows 本地版](https://github.com/han949/geshifang-studio/releases/download/v2.2.1/geshifang-studio-2.2.1-win-x64.zip) · [离线单文件](https://github.com/han949/geshifang-studio/releases/download/v2.2.1/geshifang-studio-2.2.1.html) · [使用指南](#发一篇文章) · [本地运行](#本地运行)
 
 ![格式坊的编辑器、图文预览和排版设置](docs/studio.webp)
+
+## 2.2.1 兼容性更新
+
+- 手机预览中的长标题自动换行。特别宽的表格仍可在表格内横向滑动。
+- 自动摘要移除文中生成的脚注编号，正文引用和手填摘要保持不变。字数只用于估算阅读量，英文按词统计，不计文末自动生成的参考条目，最终字数以公众号后台为准。
+- 导入带行号的 Markdown 时，如果第一行是一级标题、所有行都带从 1 开始的连续数字及制表符，编辑器会询问是否去掉行号。选择移除仅影响导入的草稿副本。
 
 ## 2.2 的科研写作工具
 
@@ -97,7 +103,7 @@ npm start
 | `npm run dev` | 监听 JS 和 CSS，更改 public 中的静态资源后需重新构建 |
 | `npm test` | 运行排版、文本、样式和迁移单元测试 |
 | `npm run test:e2e` | 重新构建并在本机 Chrome 的临时浏览器配置中检查编辑、剪贴板、预览和导出 |
-| `npm run standalone` | 生成 `dist/` 和 `.release/geshifang-studio-2.2.0.html` |
+| `npm run standalone` | 生成 `dist/` 和 `.release/geshifang-studio-2.2.1.html` |
 | `node scripts/browser-test.mjs offline` | 回归检查上一步生成的离线版 |
 | `npm run windows -- <目录>` | 提供已核验的官方 Windows x64 Node.js 解压目录，生成含运行时和许可的 ZIP |
 

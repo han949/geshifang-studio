@@ -260,16 +260,22 @@ export function render(doc) {
   decoratePhotos(staged, doc, photos)
   decorateComponents(staged, s)
   customStyle(staged, s.css)
-  const lead =
-    all('p:not([data-math],[data-reference],[data-reference-heading])', staged)
-      .filter(
-        (p) =>
-          !p.closest(
-            '[data-component="masthead"],[data-component="paper"],[data-component="author"],[data-component="signature"],[data-component="previous"],[data-component="follow"]',
-          ),
+  let lead = ''
+  for (const p of all('p:not([data-math],[data-reference],[data-reference-heading])', staged)) {
+    if (
+      p.closest(
+        '[data-component="masthead"],[data-component="paper"],[data-component="author"],[data-component="signature"],[data-component="previous"],[data-component="follow"]',
       )
-      .map((p) => p.textContent.trim())
-      .find((t) => t && !t.startsWith(':::')) || ''
+    )
+      continue
+    const paragraph = p.cloneNode(true)
+    for (const n of all('sup,[data-figure]', paragraph)) n.remove()
+    const candidate = paragraph.textContent.trim()
+    if (candidate && !candidate.startsWith(':::')) {
+      lead = candidate
+      break
+    }
+  }
   const summary =
     lead.length <= 100
       ? lead
@@ -287,8 +293,10 @@ export function render(doc) {
   $('article-head').hidden = !head || (s.includeTitle && !!title)
   $('headline').textContent = head
   $('author').textContent = doc.author
-  $('meta').textContent = `${count} 字  ·  约 ${minutes} 分钟阅读`
-  $('count').textContent = count + ' 字'
+  $('meta').textContent = `约 ${count} 字  ·  约 ${minutes} 分钟阅读`
+  $('count').textContent = '约 ' + count + ' 字'
+  $('count').title = $('meta').title =
+    '估算正文阅读量，英文按词统计，不计文末自动生成的参考条目。最终字数以公众号后台为准。'
   $('readtime').textContent = `约 ${minutes} 分钟阅读`
   $('empty').hidden = !!markup
   document.title = (head ? head + ' · ' : '') + '格式坊'

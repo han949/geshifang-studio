@@ -91,6 +91,19 @@ export function cleanStyle(raw) {
   return style
 }
 
+// 只识别从 1 起始的完整行号列，普通列表、编号代码和不连续的列保持原样。
+export function withoutLineNumbers(text) {
+  if (!/^\uFEFF?1\t {0,3}#\s+\S/.test(text)) return text
+  const lines = text.replace(/^\uFEFF/, '').split('\n')
+  const count = lines.length - (lines.at(-1) === '' ? 1 : 0)
+  if (count < 3) return text
+  for (let i = 0; i < count; i++) {
+    const prefix = i + 1 + '\t'
+    if (!lines[i].startsWith(prefix)) return text
+    lines[i] = lines[i].slice(prefix.length)
+  }
+  return lines.join('\n')
+}
 export function splitTitle(text) {
   const m = text.match(/^(?:\uFEFF)?(?:[ \t]*\r?\n)* {0,3}#[ \t]+([^\r\n]+)(?:\r?\n|$)/)
   if (!m) return { title: '', body: text }

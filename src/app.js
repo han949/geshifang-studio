@@ -289,7 +289,11 @@ async function handleFiles(chosen) {
     } else editor.insert('\n' + md + '\n')
     setPane('editor')
   } else {
-    const next = await loadFiles(chosen, doc.style)
+    const next = await loadFiles(chosen, doc.style, () =>
+      confirm(
+        '检测到整篇 Markdown 都带有连续行号。要在导入的副本中移除行号吗？原文件将保持不变，取消则保留行号。',
+      ),
+    )
     await switchTo(next, true)
   }
 }
@@ -619,7 +623,7 @@ on('help', () => {
     <h3>常用快捷键</h3><div id="keys"></div>
     <h3>数据与备份</h3>
     <p>稿件和模板只保存在当前浏览器。用图文包在设备之间搬运文章，网络图片需要联网加载。AI 辅助位于编辑工具栏的更多菜单中。</p>
-    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.2.0 · GitHub</a>`,
+    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.2.1 · GitHub</a>`,
   )
   for (const [label, key] of [
     ['保存版本', 'Ctrl + S'],

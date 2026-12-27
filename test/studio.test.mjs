@@ -4,6 +4,7 @@ import {
   cleanStyle,
   splitTitle,
   wordCount,
+  withoutLineNumbers,
   setTitle,
   legacyDocuments,
   safeName,
@@ -13,6 +14,27 @@ import { preprocessText } from '../src/utils/textProcessor.js'
 import { formatLocally } from '../src/utils/localFormatter.js'
 import { htmlToPlainText } from '../src/utils/htmlText.js'
 import { outlines } from '../src/outlines.js'
+test('仅处理完整的 Markdown 行号列，保留空行、原始缩进和代码数字', () => {
+  const md = '# 示例\n\n## 方法\n```\n\t10\t20\n```\n'
+  const numbered =
+    '\uFEFF' +
+    md
+      .slice(0, -1)
+      .split('\n')
+      .map((line, i) => i + 1 + '\t' + line)
+      .join('\n') +
+    '\n'
+  assert.equal(withoutLineNumbers(numbered), md)
+})
+test('数字列表、表格和断行的序号不变', () => {
+  for (const md of [
+    '1. 第一项\n2. 第二项',
+    '1\t# 标题\n3\t正文\n4\t结束',
+    '1\t名称\n2\t温度\n3\t降水',
+    '1\t# 内容\n2\t内容',
+  ])
+    assert.equal(withoutLineNumbers(md), md)
+})
 const display = (text, options = {}) =>
   formatLocally(
     preprocessText(text),

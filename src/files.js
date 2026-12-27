@@ -4,7 +4,7 @@ import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 import DOMPurify from 'dompurify'
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
-import { newDocument, safeName, articleTitle } from './model.js'
+import { newDocument, safeName, articleTitle, withoutLineNumbers } from './model.js'
 import { $, all, toast, el } from './ui.js'
 import { htmlToPlainText } from './utils/htmlText.js'
 
@@ -63,7 +63,7 @@ export async function readImage(file) {
   return dataUrl(new Blob([file], { type: 'image/' + type }))
 }
 const MAX_ARCHIVE = 256 * 1024 * 1024
-export async function loadFiles(files, style) {
+export async function loadFiles(files, style, approveStrip = () => false) {
   const manuscripts = files.filter((f) => /\.(md|markdown|txt|html?|zip)$/i.test(f.name))
   if (manuscripts.length !== 1) throw new Error('每次请导入一篇文章，可以同时选择相关图片')
   const file = manuscripts[0]
@@ -101,6 +101,11 @@ export async function loadFiles(files, style) {
   } else {
     text = await file.text()
     if (/\.html?$/i.test(file.name)) text = pasteHTML(text)
+    else if (/\.m(?:d|arkdown)$/i.test(file.name)) {
+      const original = text.replace(/\r\n?/g, '\n')
+      const cleaned = withoutLineNumbers(original)
+      if (cleaned !== original && approveStrip()) text = cleaned
+    }
   }
   if (!/\.zip$/i.test(file.name) && text.includes('<!--fig:')) style = { ...style, autoFigure: true }
   const metadata = text.match(/\n\n<!--gs-references:([^\n]+)-->\s*$/)

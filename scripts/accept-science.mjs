@@ -18,6 +18,19 @@ export async function checkScience({ page, click, text, wait, waitText, edit, cl
     if (key === 'steps') assert.match(await text('#article h2'), /步骤 1/)
   }
   assert.equal(designs.size, 6)
+  await page.selectOption('#articleLayout', 'steps')
+  await edit(
+    '# 校验长标题\n\n## 第一次配置一个 VeryLongTitleWithoutSpacesBeyondOneScreenForMobilePreview 的图层缓存\n\n打开[地图服务](https://example.org/maps)查看图层。',
+  )
+  await waitText('#article', '查看图层')
+  await click('#phone')
+  assert.ok(await page.locator('#article h2').evaluate((h) => h.scrollWidth <= h.clientWidth + 1))
+  await click('#publish')
+  assert.equal(await page.locator('#editSummary').getAttribute('placeholder'), '打开地图服务查看图层。')
+  await click('#close')
+  assert.equal(await text('#article sup'), '[1]')
+  await click('#wide')
+  logged('长标题换行和摘要去脚注，正文原有引用保留')
   await end()
   await click('#blocks')
   assert.equal(await page.locator('[data-block]').count(), 12)
@@ -109,13 +122,11 @@ export async function checkScience({ page, click, text, wait, waitText, edit, cl
     author: [{ family: '乙' }],
     issued: { 'date-parts': [[2025]] },
   }
-  await page
-    .locator('#bibfile')
-    .setInputFiles({
-      name: 'zotero.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify([entry, { title: '未引用文献' }])),
-    })
+  await page.locator('#bibfile').setInputFiles({
+    name: 'zotero.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify([entry, { title: '未引用文献' }])),
+  })
   await fill('#query', '论文乙')
   await wait('.bib-result')
   await click('.bib-result')

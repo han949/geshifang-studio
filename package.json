@@ -1,6 +1,6 @@
 {
   "name": "geshifang-studio",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "description": "格式坊 · 面向科研科普和技术长文的微信公众号 Markdown 编辑器",
   "type": "module",

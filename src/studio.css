@@ -65,7 +65,8 @@ h3,
 p {
   margin: 0;
 }
-h2 {
+.bar > h2,
+.modal-title > h2 {
   font-weight: 650;
   font-size: 15px;
   line-height: 1.5;
