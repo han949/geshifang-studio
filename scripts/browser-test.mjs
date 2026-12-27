@@ -416,6 +416,8 @@ try {
   assert.equal(await page.locator('#article [data-missing-image]').count(), 0)
   logged('草稿箱原稿和新副本的所有本地图片内容一致')
 
+  const { checkScience } = await import('./accept-science.mjs')
+  await checkScience({ page, click, text, wait, waitText, edit, clipboard, file, logged })
   const old = await browser.newContext()
   const oldPage = await old.newPage()
   watch(oldPage)

@@ -1,5 +1,6 @@
 @import './dialogs.css';
 @import './workbench.css';
+@import './research.css';
 * {
   box-sizing: border-box;
 }
@@ -617,6 +618,7 @@ main > aside {
   padding: 3px 0 3px 6px;
 }
 #themes {
+  margin-top: 12px;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 11px 10px;

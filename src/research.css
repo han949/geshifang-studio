@@ -1,0 +1,161 @@
+.research-tabs,
+#block-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 16px;
+}
+.research-tabs {
+  background: var(--hover);
+  padding: 4px;
+  border-radius: 10px;
+}
+#variants {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#block-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#block-grid button,
+.research-tabs button {
+  font-size: 13px;
+  height: 34px;
+  padding: 0 4px;
+}
+#block-grid button {
+  border: 1px solid var(--border);
+}
+#block-grid button[aria-pressed='true'],
+.research-tabs button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--blue);
+  border-color: var(--blue);
+  font-weight: 600;
+}
+.research-tabs button[aria-pressed='true'] {
+  background: var(--bg);
+  box-shadow: 0 1px 4px #1c325b14;
+}
+#block-preview {
+  background: white;
+  color: #333b47;
+  border-radius: 8px;
+  font-size: 14px;
+  white-space: pre-line;
+  margin: 8px 0 16px;
+  max-height: 174px;
+  overflow: auto;
+}
+#block-preview section {
+  margin: 0 !important;
+}
+.query-bar {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.query-bar input {
+  flex: 1;
+  min-width: 0;
+}
+.bib-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+#modal .bib-form .field {
+  gap: 3px;
+  margin-bottom: 9px;
+}
+.bib-form .span2 {
+  grid-column: 1/-1;
+}
+.bib-details summary {
+  font-size: 13px;
+  color: var(--blue);
+  cursor: pointer;
+  padding: 4px 0 9px;
+}
+#modal .actions.sticky-controls {
+  position: sticky;
+  bottom: -25px;
+  z-index: 1;
+  padding: 10px 0 14px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  margin: 6px 0 -14px;
+}
+#modal:has(.sticky-controls) {
+  scroll-padding-bottom: 78px;
+}
+#modal .bib-form .field > input {
+  padding-block: 4px;
+}
+@media (max-width: 500px) {
+  #modal .actions.sticky-controls {
+    bottom: -14px;
+  }
+}
+#modal .bib-form .actions,
+#modal .actions.batch {
+  flex-wrap: wrap;
+}
+#modal .bib-result {
+  display: block;
+  height: auto;
+  text-align: left;
+  white-space: normal;
+  width: 100%;
+  padding: 12px 8px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.bib-result small {
+  display: block;
+  font-size: 12px;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.bib-results {
+  margin-bottom: 12px;
+}
+#research-area a.button {
+  display: inline-block;
+  font-size: 13px;
+  margin-left: 12px;
+  color: var(--blue);
+}
+#editor {
+  container-type: inline-size;
+}
+@container (max-width:415px) {
+  #editor .writing {
+    gap: 1px;
+    padding-inline: 6px;
+  }
+  #editor .writing button {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+}
+@container (max-width:340px) {
+  #editor .writing button svg {
+    display: none;
+  }
+}
+@media (max-width: 500px) {
+  #block-grid button,
+  .research-tabs button {
+    font-size: 12px;
+  }
+  #dialog:has(#block-grid) #modal,
+  #dialog:has(.research-tabs) #modal {
+    padding: 14px;
+  }
+  #modal .bib-form .actions button {
+    font-size: 12px;
+  }
+  .research-tabs {
+    gap: 2px;
+  }
+}

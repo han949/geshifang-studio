@@ -1,4 +1,5 @@
-import { decoratePhotos, scanPhotos, reviewFigures } from './layout.js'
+import { decorateComponents } from './components.js'
+import { decoratePhotos, stripFigureIds, scanPhotos, reviewFigures } from './layout.js'
 import { formatLocally } from './utils/localFormatter.js'
 import { preprocessText } from './utils/textProcessor.js'
 import { htmlToPlainText } from './utils/htmlText.js'
@@ -82,11 +83,34 @@ function applyTheme(root, style) {
     h.style.cssText = `font-size:${style[type + 'Size']}px;line-height:1.55;font-weight:700;margin:${type === 'h2' ? 26 : 20}px 0 12px;color:${style[type + 'Color'] || (type === 'h2' ? accent : fg)};`
     if (type === 'h1') h.style.borderBottom = '2px solid ' + accent
     if (type === 'h2') {
+      if (style.layout !== 'classic') {
+        const design = {
+          science: { borderBottom: '2px solid ' + h2, paddingBottom: '7px' },
+          earth: { textAlign: 'center', letterSpacing: '1.5px', marginTop: '32px' },
+          steps: { padding: '8px 10px', borderRadius: '6px', backgroundColor: soft },
+          notes: { borderTop: '1px solid ' + h2 + '55', paddingTop: '17px' },
+          tools: { borderLeft: '5px solid ' + h2, paddingLeft: '12px', lineHeight: '1.25' },
+        }
+        apply(h, design[style.layout])
+      }
       if (style.number) {
         const n = el('span', '', String(++ordinal).padStart(2, '0'))
         n.style.cssText = `color:${h2};font-size:1.12em;font-family:Georgia,serif;margin-right:10px;`
+        if (style.layout === 'steps') {
+          n.textContent = '步骤 ' + ordinal
+          apply(n, {
+            fontFamily: 'inherit',
+            fontSize: '0.74em',
+            backgroundColor: h2,
+            color: night ? '#182132' : '#fff',
+            padding: '4px 8px',
+            borderRadius: '4px',
+            verticalAlign: 'middle',
+          })
+        }
         h.prepend(n)
-      } else if (style.theme === 'ink') {
+      } else if (style.layout !== 'classic') continue
+      else if (style.theme === 'ink') {
         apply(h, { borderBottom: '1px solid ' + h2, paddingBottom: '6px' })
       } else if (style.theme === 'iris' || style.theme === 'rose') {
         apply(h, { textAlign: 'center', letterSpacing: '1px' })
@@ -122,7 +146,26 @@ function applyTheme(root, style) {
     root.prepend(toc)
   }
   if (root.firstElementChild) root.firstElementChild.style.marginTop = '0'
-  customStyle(root, style.css)
+  if (style.layout === 'earth') {
+    for (const img of all('img', root)) apply(img, { width: '100%', borderRadius: '0' })
+    for (const caption of all('[data-caption]', root))
+      apply(caption, {
+        textAlign: 'left',
+        borderLeft: '2px solid ' + accent,
+        paddingLeft: '8px',
+        fontSize: '13px',
+      })
+  }
+  if (style.layout === 'notes')
+    for (const q of all('blockquote', root))
+      apply(q, { backgroundColor: 'transparent', borderLeft: '1px solid ' + accent, fontStyle: 'italic' })
+  if (style.layout === 'steps')
+    for (const block of all('pre', root))
+      apply(block, { borderTop: '4px solid ' + accent, borderRadius: '6px' })
+  if (style.layout === 'tools')
+    for (const list of all('ul', root))
+      if (!list.closest('li'))
+        apply(list, { backgroundColor: soft, padding: '15px 16px 15px 30px', borderRadius: '9px' })
 }
 
 const blockKeys = new WeakMap()
@@ -187,14 +230,16 @@ let previousDoc
 const inflight = new Set()
 export function render(doc) {
   const { style: s, text } = doc
-  const { title, body } = splitTitle(text)
-  const source = s.includeTitle ? text : body
-  const offset = text.slice(0, text.length - source.length).split('\n').length - 1
+  const photos = scanPhotos(text)
+  const articleText = stripFigureIds(text, photos)
+  const { title, body } = splitTitle(articleText)
+  const source = s.includeTitle ? articleText : body
+  const offset = articleText.slice(0, articleText.length - source.length).split('\n').length - 1
   const markup = formatLocally(
     preprocessText(source, true),
     s.headerBg || s.accent,
     ...[1, 2, 3, 4].flatMap((i) => [s['h' + i + 'Color'] || s.accent, s['h' + i + 'Size'] + 'px']),
-    { images: doc.images, links: s.links, track: true, offset },
+    { images: doc.images, links: s.links, track: true, offset, references: doc.references },
   )
   const root = $('article')
   if (previousDoc !== doc) {
@@ -205,19 +250,30 @@ export function render(doc) {
   template.innerHTML = markup
   const staged = template.content.ownerDocument.createElement('article')
   staged.append(template.content)
-  const plain = htmlToPlainText(markup.split('<p data-reference-heading')[0])
+  const plain = htmlToPlainText(markup.split('<p data-reference-heading')[0]).replace(
+    /^:::[a-z-]*[ \t]*/gm,
+    '',
+  )
   const count = wordCount(plain)
   const minutes = Math.max(1, Math.ceil(count / 350))
+  applyTheme(staged, s)
+  decoratePhotos(staged, doc, photos)
+  decorateComponents(staged, s)
+  customStyle(staged, s.css)
   const lead =
     all('p:not([data-math],[data-reference],[data-reference-heading])', staged)
+      .filter(
+        (p) =>
+          !p.closest(
+            '[data-component="masthead"],[data-component="paper"],[data-component="author"],[data-component="signature"],[data-component="previous"],[data-component="follow"]',
+          ),
+      )
       .map((p) => p.textContent.trim())
       .find((t) => t && !t.startsWith(':::')) || ''
   const summary =
     lead.length <= 100
       ? lead
       : lead.slice(0, 99).match(/^.*[。！？.!?]/u)?.[0] || Array.from(lead).slice(0, 99).join('') + '…'
-  applyTheme(staged, s)
-  decoratePhotos(staged, doc, scanPhotos(text))
   for (const task of updateBlocks(root, staged, doc)) {
     inflight.add(task)
     task.then(

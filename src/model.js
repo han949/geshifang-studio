@@ -16,7 +16,36 @@ export const fonts = {
   mono: 'Consolas, Menlo, monospace',
 }
 export const gaps = [0, 4, 8, 12, 14, 16, 18, 20, 24, 28, 32]
+export const layouts = {
+  classic: ['经典排版', 'ocean', 'sans', 1.8, 16, false],
+  science: ['科研前沿', 'ocean', 'sans', 1.8, 18, true],
+  earth: ['遥感视界', 'forest', 'sans', 1.9, 20, false],
+  steps: ['GIS 实战', 'sun', 'sans', 1.7, 16, true],
+  notes: ['学术笔记', 'ink', 'serif', 1.9, 14, false],
+  tools: ['工具分享', 'iris', 'sans', 1.7, 16, false],
+}
+export function withLayout(style, id) {
+  const [, theme, font, leading, gap, number] = layouts[id]
+  const accent = id === 'science' ? '#164578' : themes.find((t) => t[0] === theme)[2]
+  return cleanStyle({
+    ...style,
+    layout: id,
+    theme,
+    accent,
+    font,
+    leading,
+    gap,
+    number,
+    headerBg: '',
+    h1Color: '',
+    h2Color: '',
+    h3Color: '',
+    h4Color: '',
+  })
+}
 export const baseStyle = {
+  layout: 'classic',
+  autoFigure: false,
   theme: 'ocean',
   accent: themes[0][2],
   size: 16,
@@ -52,6 +81,7 @@ export function cleanStyle(raw) {
       const n = parseInt(value, 10)
       if (n >= 12 && n <= (key === 'size' ? 24 : 36)) style[key] = n
     }
+    if (key === 'layout' && typeof value === 'string' && Object.hasOwn(layouts, value)) style.layout = value
     if (key === 'theme' && themes.some(([id]) => id === value)) style.theme = value
     if (key === 'font' && Object.hasOwn(fonts, value)) style.font = value
     if (key === 'gap' && gaps.includes(+value)) style.gap = +value

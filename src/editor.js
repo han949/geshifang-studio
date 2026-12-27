@@ -223,8 +223,9 @@ export function setupEditor({ change, files, pasteHTML, ai }) {
     view,
     selected,
     insert,
-    replace(text) {
+    replace(text, pos) {
       view.dispatch({
+        ...(pos != null ? { selection: { anchor: pos }, scrollIntoView: true } : {}),
         changes: { from: 0, to: view.state.doc.length, insert: text },
         annotations: Transaction.userEvent.of('input'),
       })

@@ -1,3 +1,4 @@
+import { referenceText } from '../references.js'
 import { canonicalLink } from '../doi.js'
 import { ORDERED_LIST_RE, TASK_LIST_RE, UNORDERED_LIST_RE } from './textProcessor.js'
 
@@ -122,17 +123,19 @@ function renderFormula(tex, inline = false) {
 const MARKDOWN_LINK = /(!?)\[([^\]\n]*)\]\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)/g
 const MATH = /(?<![\\$])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?!\d|\$)/g
 
-function createInlineRenderer(footnotes, { images = [], links = true, track = false } = {}) {
+function createInlineRenderer(footnotes, { images = [], links = true, track = false, references = {} } = {}) {
   const byUrl = new Map()
   function renderLink(label, href) {
     const identity = canonicalLink(href)
+    const record = Object.hasOwn(references, identity) ? references[identity] : null
     if (!/^https?:/i.test(href)) href = identity
     const text = renderBold(escapeHtml(label || href))
-    if (!/^(https?:\/\/[^\s]+|#[\w\u4e00-\u9fff-]+)$/i.test(href)) return `${text}（${escapeHtml(href)}）`
-    if (!links || /^(?:#|https?:\/\/mp\.weixin\.qq\.com\/)/i.test(href))
+    if (!record && !/^(https?:\/\/[^\s]+|#[\w\u4e00-\u9fff-]+)$/i.test(href))
+      return `${text}（${escapeHtml(href)}）`
+    if (!record && (!links || /^(?:#|https?:\/\/mp\.weixin\.qq\.com\/)/i.test(href)))
       return `<a href="${escapeHtml(href)}" style="color:#2B6CB0;text-decoration:underline;">${text}</a>`
     if (!byUrl.has(identity)) {
-      footnotes.push({ text: label, href })
+      footnotes.push({ text: label, href, record, identity })
       byUrl.set(identity, footnotes.length)
     }
     return `${text}<sup style="color:#2B6CB0;font-weight:600;">[${byUrl.get(identity)}]</sup>`
@@ -611,7 +614,16 @@ export function formatLocally(
     let refs = '<hr style="border:none;border-top:1px solid #E5E6EB;margin:24px 0 12px 0;" />'
     refs +=
       '<p data-reference-heading style="font-size:14px; color:#2D2D2D; font-weight:600; margin:0 0 8px 0;">参考链接</p>'
+    if (footnoteLinks.some((link) => link.record))
+      refs = refs.replace(
+        '参考链接',
+        footnoteLinks.every((link) => link.record) ? '参考文献' : '参考文献与链接',
+      )
     footnoteLinks.forEach((link, i) => {
+      if (link.record) {
+        refs += `<p data-reference data-paper="${escapeHtml(link.identity)}" style="font-size:13px;line-height:1.75;margin:0 0 10px;overflow-wrap:anywhere">[${i + 1}] ${escapeHtml(referenceText(link.record))}</p>`
+        return
+      }
       const label = link.text && link.text !== link.href ? `${escapeHtml(link.text)}：` : ''
       refs += `<p data-reference style="font-size:12px; color:${MUTED_COLOR}; line-height:1.8; overflow-wrap:break-word; word-break:break-all; margin:0 0 4px 0;">[${i + 1}] ${label}${escapeHtml(link.href)}</p>`
     })

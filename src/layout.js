@@ -13,23 +13,30 @@ export function scanPhotos(text) {
   let fenced = '',
     offset = 0
   const results = []
+  let masthead = false
   for (const [i, line] of text.split('\n').entries()) {
     const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
     if (match) {
       if (!fenced) fenced = match[1]
       else if (fenced[0] === match[1][0] && match[1].length >= fenced.length && !match[2].trim()) fenced = ''
     } else if (!fenced && !/^(\t|    )/.test(line)) {
+      if (/^:::masthead(?:-line)?(?:\s|$)/.test(line)) masthead = true
+      else if (line.trim() === ':::') masthead = false
       const masked = line.replace(/(`+)([^`]+)\1/g, (s) => ' '.repeat(s.length))
       for (const part of masked.matchAll(photoPattern)) {
         const [raw, caption, target, source = ''] = part
         const from = offset + part.index
+        const marker = masked.slice(part.index + raw.length).match(/^<!--fig:[0-9a-f-]{8,36}-->/)?.[0] || ''
         results.push({
-          raw,
+          raw: raw + marker,
+          marker,
+          id: marker.slice(8, -3),
+          masthead,
           caption,
           src: target.trim().replace(/^<|>$/g, ''),
           source,
           from,
-          to: from + raw.length,
+          to: from + raw.length + marker.length,
           line: i + 1,
         })
       }
@@ -42,9 +49,43 @@ export function rewritePhotos(text, images, fn) {
   let result = text
   for (let i = images.length - 1; i >= 0; i--) {
     const item = images[i]
-    result = result.slice(0, item.from) + fn(item, i) + result.slice(item.to)
+    const next = fn(item, i)
+    result =
+      result.slice(0, item.from) +
+      next +
+      (item.marker && !next.endsWith(item.marker) ? item.marker : '') +
+      result.slice(item.to)
   }
   return result
+}
+export function stripFigureIds(text, photos) {
+  for (let i = photos.length - 1; i >= 0; i--) {
+    const { to, marker } = photos[i]
+    if (marker) text = text.slice(0, to - marker.length) + text.slice(to)
+  }
+  return text
+}
+export function numbered(photos) {
+  let n = 0
+  return photos.map(({ caption, masthead }) => {
+    if (masthead) return caption
+    const text = caption === '图片' ? '' : caption.replace(figNumber, '').replace(/^[\s:：、.—-]+/, '')
+    return '图 ' + ++n + (text ? '  ' + text : '')
+  })
+}
+export function citeFigure(text, photos, index, pos) {
+  const target = photos[index]
+  if (!target || target.masthead) throw new Error('请引用正文配图')
+  if (photos.some((p) => p.from < pos && pos < p.to)) throw new Error('请先将光标定位到正文文字处')
+  if (target.id && photos.filter((p) => p.id === target.id).length > 1)
+    throw new Error('有重复图标记，请先移除副本的标记')
+  const id = target.id || crypto.randomUUID().slice(0, 12)
+  const anchor = '<!--fig:' + id + '-->'
+  const label = numbered(photos)[index].match(figNumber)[1]
+  const link = '[图 ' + label + '](#fig-' + id + ')'
+  const offset = target.marker || pos < target.to ? pos : pos + anchor.length
+  const marked = target.marker ? text : text.slice(0, target.to) + anchor + text.slice(target.to)
+  return { text: marked.slice(0, offset) + link + marked.slice(offset), pos: offset + link.length }
 }
 function preparePair(parent, mode, accent) {
   parent.dataset.layout = mode
@@ -85,6 +126,8 @@ function preparePair(parent, mode, accent) {
 }
 export function decoratePhotos(root, doc, photos) {
   const byLine = new Map()
+  const figures = new Map()
+  const numbers = numbered(photos)
   for (const [i, photo] of photos.entries()) {
     if (!byLine.has(photo.line)) byLine.set(photo.line, [])
     byLine.get(photo.line).push({ ...photo, index: i })
@@ -95,9 +138,25 @@ export function decoratePhotos(root, doc, photos) {
     if (!photo) continue
     img.dataset.index = photo.index
     const standalone = img.parentNode === root
-    const caption = img.nextElementSibling?.hasAttribute('data-caption') ? img.nextElementSibling : null
+    let caption = img.nextElementSibling?.hasAttribute('data-caption') ? img.nextElementSibling : null
     const frame = el(standalone ? 'section' : 'span')
-    frame.dataset.figure = ''
+    if (!photo.masthead) frame.dataset.figure = ''
+    if (!photo.masthead && doc.style.autoFigure) {
+      if (!caption) {
+        caption = el('span')
+        caption.dataset.caption = ''
+        caption.style.cssText =
+          'display:block;text-align:center;font-size:12px;color:#767676;margin:4px 0 16px'
+      }
+      caption.textContent = numbers[photo.index]
+    }
+    if (photo.id) {
+      const id = 'fig-' + photo.id
+      if (!figures.has(id)) {
+        frame.id = id
+        figures.set(id, caption?.textContent.match(figNumber)?.[1])
+      } else figures.set(id, null)
+    }
     frame.dataset.line = line
     if (standalone) frame.style.cssText = 'display:block;margin:0 0 16px;'
     img.before(frame)
@@ -109,6 +168,15 @@ export function decoratePhotos(root, doc, photos) {
         'display:block;color:#818999;font-size:12px;line-height:1.6;text-align:center;margin:4px 0 10px'
       if (caption) caption.style.marginBottom = '0'
       frame.append(credit)
+    }
+  }
+  for (const a of all('a[href^="#fig-"]', root)) {
+    const n = figures.get(a.getAttribute('href').slice(1))
+    if (n) a.textContent = '图 ' + n
+    else {
+      a.dataset.unresolved = ''
+      a.textContent = '〔图号待核对〕'
+      a.style.color = '#bd4933'
     }
   }
   wrapBlocks(root, modes, (group, mode) => preparePair(group, mode, doc.style.accent), true)
@@ -192,6 +260,8 @@ export function reviewFigures(root) {
   const holes = []
   for (let i = 1; i < Math.min(1000, Math.max(0, ...shown)); i++) if (!shown.has(i)) holes.push(i)
   const nums = (s) => Array.from(s).slice(0, 12).join('、')
+  if (root.querySelector('[data-unresolved]'))
+    issues.push('有图号引用失效。请检查原图是否删除、标记重复或未启用图注自动编号。')
   if (repeated.size) issues.push('图号重复 · 图 ' + nums(repeated))
   if (missing.length) issues.push('正文提到图 ' + nums(missing) + '，未找到对应图注。')
   if (holes.length) issues.push('图号可能跳号 · 缺少图 ' + nums(holes))

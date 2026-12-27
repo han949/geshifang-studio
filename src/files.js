@@ -1,3 +1,4 @@
+import { cleanReferences, selectedReferences } from './references.js'
 import { flattenComparison, scanPhotos, rewritePhotos, photoMarkup } from './layout.js'
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
@@ -69,6 +70,7 @@ export async function loadFiles(files, style) {
   if (file.size > MAX_ARCHIVE) throw new Error('稿件超过 256 MB，请拆分后导入')
   let text
   const attachments = files.filter(isImage)
+  let references = {}
   let author = '',
     summary = '',
     name = file.name.replace(/\.[^.]+$/, '')
@@ -88,6 +90,7 @@ export async function loadFiles(files, style) {
     if (pack['style.json']) {
       const info = JSON.parse(strFromU8(pack['style.json']))
       style = info.style
+      references = cleanReferences(info.references)
       author = String(info.author || '')
       summary = String(info.summary || '')
       name = String(info.name || '')
@@ -98,6 +101,16 @@ export async function loadFiles(files, style) {
   } else {
     text = await file.text()
     if (/\.html?$/i.test(file.name)) text = pasteHTML(text)
+  }
+  if (!/\.zip$/i.test(file.name) && text.includes('<!--fig:')) style = { ...style, autoFigure: true }
+  const metadata = text.match(/\n\n<!--gs-references:([^\n]+)-->\s*$/)
+  if (metadata) {
+    try {
+      references = cleanReferences(JSON.parse(decodeURIComponent(metadata[1])))
+      text = text.slice(0, metadata.index)
+    } catch {
+      /* 损坏的注释保留在原文中 */
+    }
   }
   const images = []
   const ids = new Map()
@@ -113,7 +126,7 @@ export async function loadFiles(files, style) {
     const filename = resolveLocalName(src)
     return ids.has(filename) ? photoMarkup(caption, 'pasted:' + ids.get(filename), source) : raw
   })
-  return newDocument(text.replace(/\r\n?/g, '\n'), { style, images, name, author, summary })
+  return newDocument(text.replace(/\r\n?/g, '\n'), { style, images, name, author, summary, references })
 }
 let demoURL
 async function exampleImage() {
@@ -154,6 +167,8 @@ export function portableRoot(plain = false) {
   section.style.cssText = root.style.cssText
   if (root.style.backgroundColor !== 'rgb(255, 255, 255)') section.style.padding = '16px'
   section.append(...root.childNodes)
+  for (const link of all('a[href^="#fig-"]', section))
+    link.replaceWith(document.createTextNode(link.textContent))
   flattenComparison(section)
   flattenLists(section)
   if (plain)
@@ -213,11 +228,18 @@ export async function copyArticle(plain = false) {
 export async function portableMd(doc, mapImage = (url) => url) {
   const photos = scanPhotos(doc.text)
   const demo = photos.some((p) => p.src === 'assets/mangrove.jpg') ? await exampleImage() : ''
-  return rewritePhotos(doc.text, photos, ({ caption, source, src, raw }) => {
+  const manuscript = rewritePhotos(doc.text, photos, ({ caption, source, src, raw }) => {
     const n = src.match(/^pasted:(\d+)$/)
     const url = n ? doc.images[Number(n[1])] : src === 'assets/mangrove.jpg' ? demo : src
     return url ? photoMarkup(caption, mapImage(url), source) : raw
   })
+  const used = selectedReferences(doc)
+  return Object.keys(used).length
+    ? manuscript +
+        '\n\n<!--gs-references:' +
+        encodeURIComponent(JSON.stringify(used)).replaceAll('-', '%2D') +
+        '-->'
+    : manuscript
 }
 function standalone(root, doc) {
   const title = el('title', '', articleTitle(doc))
@@ -273,7 +295,17 @@ export async function exportFile(doc, kind) {
   pack['article.md'] = strToU8(md)
   pack['article.html'] = strToU8(standalone(root, doc))
   pack['style.json'] = strToU8(
-    JSON.stringify({ style: doc.style, author: doc.author, summary: doc.summary, name: doc.name }, null, 2),
+    JSON.stringify(
+      {
+        style: doc.style,
+        author: doc.author,
+        summary: doc.summary,
+        name: doc.name,
+        references: selectedReferences(doc),
+      },
+      null,
+      2,
+    ),
   )
   if (Object.values(pack).reduce((total, a) => total + a.length, 0) > MAX_ARCHIVE)
     throw new Error('图文包展开后超过 256 MB，请先压缩插图或分篇备份')

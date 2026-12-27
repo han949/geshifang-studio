@@ -1,5 +1,5 @@
 import { $, all, on, icon, el, action, initUI, toast, protect, menu, modal, closeModal } from './ui.js'
-import { newDocument, setTitle, articleTitle, safeName } from './model.js'
+import { newDocument, cleanStyle, withLayout, setTitle, articleTitle, safeName } from './model.js'
 import {
   openStudio,
   hydrateDocument,
@@ -32,7 +32,9 @@ import {
 
 import { scanPhotos, photoMarkup, rewritePhotos, updateSlider } from './layout.js'
 import { writingTools } from './workbench.js'
-import { outlines } from './outlines.js'
+import { outlines, outlineLayouts } from './outlines.js'
+import { openLibrary } from './library.js'
+import { openComponents } from './components.js'
 
 initUI()
 let doc,
@@ -116,6 +118,7 @@ const refresh = setupStyle(
 )
 function show(next) {
   doc = next
+  doc.style = cleanStyle(doc.style)
   dirty = false
   lastSaved = doc.updated
   lastSnapshot = Date.now()
@@ -590,12 +593,15 @@ on('outline', () =>
       title,
       async () => {
         exitFocus()
-        await switchTo(newDocument(text, { style: doc.style }), true)
+        await switchTo(newDocument(text, { style: withLayout(doc.style, outlineLayouts[title]) }), true)
         toast('已新建提纲，替换 〔 〕 中的提示即可开始写作')
       },
     ]),
   ]),
 )
+const tools = { get: () => doc, editor, change, setPane, exitFocus }
+on('references', () => openLibrary(tools))
+on('blocks', () => openComponents(tools))
 on('drafts', showDrafts)
 on('history', historyPanel)
 on('import', () => $('files').click())
@@ -607,10 +613,13 @@ on('help', () => {
     <p>新建一篇文章，或把 Markdown 文件和配图一起拖进来。首行的 # 标题单独显示在预览顶部。修改左侧原稿，排版会自动更新。</p>
     <p>点「新建」右侧箭头可选科普、论文或 GIS 提纲。链接框支持 DOI。可直接粘贴截图、Excel 单元格和网页富文本。图片的替代文字会变成图注，点击预览图片可单独保存。</p>
     <p>点「发布检查」复制标题、摘要和正文。到公众号后台分别粘贴，确认图片、表格和公式后发送手机预览，再手动发布。</p>
+    <h3>科研写作</h3>
+    <p>用「组件」插入关键发现、数据来源等内容，点「公众号资料」可保存栏目和文末信息。在「文献」中解析 DOI 或从 Zotero 导入，插入后按正文出现顺序生成书目。</p>
+    <p>把光标放在正文，打开「图片管理」，点目标图片的「引用」。移动配图时请连同后面的图号标记一起移动，预览和复制时会自动更新编号。手写的图号请自行核对。</p>
     <h3>常用快捷键</h3><div id="keys"></div>
     <h3>数据与备份</h3>
     <p>稿件和模板只保存在当前浏览器。用图文包在设备之间搬运文章，网络图片需要联网加载。AI 辅助位于编辑工具栏的更多菜单中。</p>
-    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.1.1 · GitHub</a>`,
+    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.2.0 · GitHub</a>`,
   )
   for (const [label, key] of [
     ['保存版本', 'Ctrl + S'],
@@ -651,7 +660,19 @@ document.addEventListener(
   }),
 )
 const pauseSync = syncScroll(editor, $('canvas'), () => sync)
-const workbench = writingTools({ editor, get: () => doc, pauseSync, exitFocus, setPane, change, save })
+const workbench = writingTools({
+  editor,
+  get: () => doc,
+  pauseSync,
+  exitFocus,
+  setPane,
+  change,
+  save,
+  enableNumbers() {
+    change({ style: { ...doc.style, autoFigure: true } })
+    refresh()
+  },
+})
 $('article').addEventListener('input', updateSlider)
 displaySync()
 toggleDark(localGet('dark') === 'true')

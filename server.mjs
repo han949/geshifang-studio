@@ -1,3 +1,5 @@
+import { handleZotero } from './zotero.mjs'
+import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { resolve, extname, sep } from 'node:path'
@@ -20,6 +22,7 @@ const json = (res, code, data) => {
 }
 
 async function api(req, res, url) {
+  if (url === '/api/zotero') return handleZotero(req, res, json)
   if (url === '/api/status' && req.method === 'GET') return json(res, 200, { aiEnabled: !!key })
   if (url !== '/api/chat' || req.method !== 'POST') return json(res, 404, {})
   if (
@@ -106,5 +109,17 @@ server.on('error', (e) => {
     process.exitCode = 1
   }
 })
-server.on('listening', () => console.log('格式坊  http://localhost:' + server.address().port))
+server.on('listening', () => {
+  const home = 'http://localhost:' + server.address().port + '/'
+  console.log('格式坊  ' + home)
+  if (process.env.GS_OPEN === '1' && process.platform === 'win32') {
+    const open = spawn(
+      resolve(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe'),
+      ['url.dll,FileProtocolHandler', home],
+      { windowsHide: true, stdio: 'ignore' },
+    )
+    open.on('error', () => console.log('请用浏览器打开 ' + home))
+    open.unref()
+  }
+})
 server.listen(port, '127.0.0.1')

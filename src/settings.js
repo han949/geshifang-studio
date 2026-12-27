@@ -1,5 +1,5 @@
 import { $, on, all, action, ask, toast, modal, closeModal, icon, el, protect } from './ui.js'
-import { baseStyle, themes, gaps, cleanStyle } from './model.js'
+import { baseStyle, themes, gaps, cleanStyle, layouts, withLayout } from './model.js'
 import { storeTemplate, removeTemplate, templates } from './store.js'
 import { download } from './files.js'
 
@@ -51,10 +51,13 @@ export function setupStyle(get, change) {
     }
     all('[data-theme]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.theme === s.theme))
   }
+  for (const [id, [label]] of Object.entries(layouts)) $('articleLayout').add(new Option(label, id))
   for (const n of gaps) $('gap').add(new Option(n + ' px', n))
   for (const field of all('[data-setting]')) {
     field.addEventListener('input', () =>
-      set({ [field.dataset.setting]: field.type === 'checkbox' ? field.checked : field.value }),
+      field.dataset.setting === 'layout'
+        ? set(withLayout(get(), field.value))
+        : set({ [field.dataset.setting]: field.type === 'checkbox' ? field.checked : field.value }),
     )
   }
   for (const b of all('[data-step]')) b.onclick = () => set({ size: get().size + Number(b.dataset.step) })

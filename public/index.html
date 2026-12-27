@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="为科普文章、论文解读和 GIS 教程设计的公众号 Markdown 编辑器。实时预览、图文排版、公式、代码、外链脚注及复制发布。">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src 'self' data: blob: https: http:;style-src 'self' 'unsafe-inline';connect-src 'self';object-src 'none';base-uri 'none';form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src 'self' data: blob: https: http:;style-src 'self' 'unsafe-inline';connect-src 'self' data: https://api.crossref.org https://api.datacite.org;object-src 'none';base-uri 'none';form-action 'none'">
   <title>格式坊 · 公众号排版</title>
   <link rel="icon" href="./mark.svg">
   <link rel="stylesheet" href="./studio.css">
@@ -62,6 +62,8 @@
       <nav class="writing" aria-label="写作工具">
         <button id="jumpList" aria-expanded="false"><i data-icon="ListTree"></i>大纲</button>
         <button id="gallery"><i data-icon="Image"></i>图片管理</button>
+        <button id="blocks"><i data-icon="Table2"></i>组件</button>
+        <button id="references"><i data-icon="BookOpen"></i>文献</button>
         <span class="space"></span><button id="locate" title="定位光标对应的预览内容"><i data-icon="TextCursorInput"></i>定位</button>
       </nav>
       <div id="tocDrawer" hidden></div>
@@ -102,6 +104,7 @@
       <div class="settings">
         <section>
           <div class="label">主题模板<span class="space"></span><button id="templates">我的模板<i data-icon="ChevronRight" class="tiny"></i></button></div>
+          <label class="control">文章版式<select id="articleLayout" data-setting="layout"></select></label>
           <div id="themes"></div>
         </section>
         <section>
@@ -119,6 +122,7 @@
           <div class="label">文章设置</div>
           <label class="control" title="将普通网页和论文链接汇总到文末">外链转脚注<input type="checkbox" role="switch" data-setting="links"></label>
           <label class="control">小标题自动编号<input type="checkbox" role="switch" data-setting="number"></label>
+          <label class="control" title="重排图片时同步调整图号和通过图片管理插入的引用">图注自动编号<input type="checkbox" role="switch" data-setting="autoFigure"></label>
           <label class="control">生成文章目录<input type="checkbox" role="switch" data-setting="toc"></label>
           <label class="control" title="默认把首行 # 标题留给公众号标题栏">正文包含标题<input type="checkbox" role="switch" data-setting="includeTitle"></label>
           <button id="advanced"><i data-icon="SlidersHorizontal"></i>标题、表格与自定义 CSS <i data-icon="ChevronRight" class="small"></i></button>

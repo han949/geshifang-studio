@@ -1,6 +1,6 @@
 {
   "name": "geshifang-studio",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "private": true,
   "description": "格式坊 · 面向科研科普和技术长文的微信公众号 Markdown 编辑器",
   "type": "module",
@@ -13,6 +13,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "standalone": "npm run build && node scripts/standalone.mjs",
+    "windows": "node scripts/windows.mjs",
     "start": "npm run build && node server.mjs",
     "dev": "node scripts/build.mjs --watch",
     "test": "node --test test/*.test.mjs",

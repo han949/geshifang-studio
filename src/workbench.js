@@ -1,5 +1,5 @@
 import { $, all, on, action, el, icon, toast, modal, closeModal, protect } from './ui.js'
-import { scanPhotos, photoMarkup, rewritePhotos, modes, figNumber } from './layout.js'
+import { scanPhotos, photoMarkup, rewritePhotos, modes, numbered, citeFigure } from './layout.js'
 import { archiveImage, mediaList, updateMedia } from './store.js'
 import { readImage } from './files.js'
 
@@ -35,12 +35,7 @@ function localSlot(doc, value) {
   if (n < 0) n = doc.images.push(value) - 1
   return 'pasted:' + n
 }
-export function numbered(photos) {
-  return photos.map(({ caption }, i) => {
-    const text = caption === '图片' ? '' : caption.replace(figNumber, '').replace(/^[\s:：、.—-]+/, '')
-    return '图 ' + (i + 1) + (text ? '  ' + text : '')
-  })
-}
+export { numbered }
 export function groupRange(source, photos, mode) {
   const n = photos.length
   if (!modes[mode] || (mode === 'grid' ? n !== 4 : mode === 'slide' ? n < 2 : n !== 2))
@@ -78,7 +73,7 @@ async function reducePhoto(value, limit) {
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
   return canvas.toDataURL('image/jpeg', 0.9)
 }
-export function writingTools({ editor, get, pauseSync, exitFocus, setPane, save }) {
+export function writingTools({ editor, get, pauseSync, exitFocus, setPane, save, enableNumbers }) {
   const drawer = $('tocDrawer'),
     article = $('article')
   const current = () => all('[data-line]', article)
@@ -167,7 +162,7 @@ export function writingTools({ editor, get, pauseSync, exitFocus, setPane, save 
       '图片管理',
       `<div class="actions compact"><button id="pickPictures" class="outline">插入图片</button>
       <button id="bank" class="outline">素材库</button><button id="renumber" class="outline">自动编号</button></div>
-      <p class="muted">勾选相邻图片组成图组。压缩会另存副本，原图留在素材库。</p>
+      <p class="muted">勾选相邻图片组成图组。压缩保留原图。「引用」会在原稿光标处插入随图片更新的图号，并应用本次图注修改。</p>
       <div id="photos"></div><div class="actions batch"><select aria-label="图组布局" id="layout"></select>
       <button id="group" class="outline">组合</button><button id="ungroup" class="outline">拆分图组</button>
       <button id="photoApply" class="primary">应用更改</button></div>`,
@@ -212,6 +207,7 @@ export function writingTools({ editor, get, pauseSync, exitFocus, setPane, save 
       small.disabled = !/^data:image\/(?:jpe?g|png|webp);/i.test(url)
       const tools = el('div', 'photo-info')
       tools.append(detail, locateImage, small)
+      if (!item.masthead) tools.append(action(null, '引用', () => apply('', i), 'citeFigure'))
       info.append(caption, credit, tools)
       row.append(selection, thumbnailView, info)
       $('photos').append(row)
@@ -222,7 +218,7 @@ export function writingTools({ editor, get, pauseSync, exitFocus, setPane, save 
       rows[active].caption.focus()
     }
     on('renumber', () => {
-      const values = numbered(rows.map((r) => ({ caption: r.caption.value })))
+      const values = numbered(rows.map((r) => ({ caption: r.caption.value, masthead: r.item.masthead })))
       rows.forEach((r, i) => (r.caption.value = values[i]))
       toast('已按顺序填写图号，请核对正文引用后应用')
     })
@@ -231,22 +227,41 @@ export function writingTools({ editor, get, pauseSync, exitFocus, setPane, save 
       $('photo').click()
     })
     on('bank', library)
-    async function apply(mode) {
+    async function apply(mode, citeIndex = -1) {
       if (doc !== get() || original !== doc.text) throw new Error('原稿已变化，请重新打开图片管理')
       const changed = rewritePhotos(original, items, ({ src }, i) =>
         photoMarkup(rows[i].caption.value, src, rows[i].credit.value),
       )
       const selected = scanPhotos(changed).filter((p, i) => rows[i]?.selection.checked)
-      const next =
+      let next =
         mode === 'split' ? splitGroups(changed) : mode ? groupRange(changed, selected, mode) : changed
+      let pos
+      if (citeIndex >= 0) {
+        const caret = editor.view.state.selection.main.head
+        if (items.some((p) => p.from < caret && caret < p.to)) throw new Error('请先将光标定位到正文文字处')
+        const list = scanPhotos(changed)
+        const delta = items.reduce(
+          (n, p, i) => n + (p.to <= caret ? list[i].raw.length - p.raw.length : 0),
+          0,
+        )
+        const cited = citeFigure(changed, list, citeIndex, caret + delta)
+        next = cited.text
+        pos = cited.pos
+      }
       for (const r of rows) {
         const value = localURL(doc, r.item)
         if (value?.startsWith('data:image/'))
           await archiveImage(value, { caption: r.caption.value, source: r.credit.value })
       }
       closeModal()
-      if (next !== original) editor.replace(next)
-      toast('图注和排版已更新')
+      if (citeIndex >= 0) {
+        enableNumbers()
+        exitFocus()
+        setPane('editor')
+      }
+      if (next !== original) editor.replace(next, pos)
+      if (pos != null) editor.focus()
+      toast(citeIndex >= 0 ? '已插入图号并开启自动编号' : '图注和排版已更新')
     }
     on('photoApply', () => apply())
     on('group', () => apply($('layout').value))

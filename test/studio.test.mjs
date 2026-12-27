@@ -98,8 +98,8 @@ test('旧格式兼容纯文本、命名草稿、图片和手改预览，不回�
   assert.deepEqual(result[2].images, ['b'])
   assert.notEqual(result[2].id, result[0].id)
 })
-test('三种提纲均包含单独的标题与替换提示', () => {
-  assert.equal(Object.keys(outlines).length, 3)
+test('五种提纲均包含单独的标题与替换提示', () => {
+  assert.equal(Object.keys(outlines).length, 5)
   for (const outline of Object.values(outlines)) {
     const { title, body } = splitTitle(outline)
     assert.ok(title)
