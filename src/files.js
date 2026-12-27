@@ -1,3 +1,4 @@
+import { flattenComparison, scanPhotos, rewritePhotos, photoMarkup } from './layout.js'
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 import DOMPurify from 'dompurify'
@@ -60,11 +61,12 @@ export async function readImage(file) {
   if (!type) throw new Error('仅支持 PNG、JPEG、GIF、WebP、AVIF 图片')
   return dataUrl(new Blob([file], { type: 'image/' + type }))
 }
+const MAX_ARCHIVE = 256 * 1024 * 1024
 export async function loadFiles(files, style) {
   const manuscripts = files.filter((f) => /\.(md|markdown|txt|html?|zip)$/i.test(f.name))
   if (manuscripts.length !== 1) throw new Error('每次请导入一篇文章，可以同时选择相关图片')
   const file = manuscripts[0]
-  if (file.size > 64 * 1024 * 1024) throw new Error('稿件超过 64 MB，请拆分后导入')
+  if (file.size > MAX_ARCHIVE) throw new Error('稿件超过 256 MB，请拆分后导入')
   let text
   const attachments = files.filter(isImage)
   let author = '',
@@ -77,7 +79,7 @@ export async function loadFiles(files, style) {
         if (!/^(article\.md|style\.json|images\/[\w-]+\.(png|jpeg|gif|webp|avif))$/.test(entry.name))
           return false
         total += entry.originalSize
-        if (total > 110 * 1024 * 1024) throw new Error('图文包过大')
+        if (total > MAX_ARCHIVE) throw new Error('图文包过大')
         return true
       },
     })
@@ -103,12 +105,13 @@ export async function loadFiles(files, style) {
     if (ids.has(img.name)) throw new Error('图片文件名重复，请改名再导入')
     ids.set(img.name, images.push(await readImage(img)) - 1)
   }
-  text = text.replace(/(!\[[^\]\n]*\]\()([^)]+)\)/g, (m, open, src) => {
-    if (/^https?:/i.test(src)) return m
+  text = text.replace(/\r\n?/g, '\n')
+  text = rewritePhotos(text, scanPhotos(text), ({ caption, src, source, raw }) => {
+    if (/^https?:/i.test(src)) return raw
     if (/^data:image\/(png|jpe?g|gif|webp|avif);base64,/i.test(src))
-      return open + 'pasted:' + (images.push(src) - 1) + ')'
+      return photoMarkup(caption, 'pasted:' + (images.push(src) - 1), source)
     const filename = resolveLocalName(src)
-    return ids.has(filename) ? open + 'pasted:' + ids.get(filename) + ')' : m
+    return ids.has(filename) ? photoMarkup(caption, 'pasted:' + ids.get(filename), source) : raw
   })
   return newDocument(text.replace(/\r\n?/g, '\n'), { style, images, name, author, summary })
 }
@@ -144,14 +147,20 @@ function flattenLists(root) {
     list.replaceWith(section)
   }
 }
-export function portableRoot() {
+export function portableRoot(plain = false) {
   const root = $('article').cloneNode(true)
   if (!root.childElementCount) throw new Error('还没有可复制的正文')
   const section = el('section')
   section.style.cssText = root.style.cssText
   if (root.style.backgroundColor !== 'rgb(255, 255, 255)') section.style.padding = '16px'
   section.append(...root.childNodes)
+  flattenComparison(section)
   flattenLists(section)
+  if (plain)
+    for (const img of all('img[data-formula]', section)) {
+      const delimiter = img.parentElement.localName === 'p' ? '$$' : '$'
+      img.replaceWith(document.createTextNode(delimiter + img.alt + delimiter))
+    }
   for (const node of all('*', section)) {
     for (const attr of node.getAttributeNames())
       if (attr.startsWith('data-') || attr === 'class') node.removeAttribute(attr)
@@ -197,13 +206,17 @@ export async function copyClipboard(text, html) {
 export async function copyArticle(plain = false) {
   const root = await portableArticle()
   const html = root.outerHTML
-  await copyClipboard(htmlToPlainText(html), plain ? undefined : html)
+  const fallback = portableRoot(true)
+  for (const image of all('img', fallback)) image.remove()
+  await copyClipboard(htmlToPlainText(fallback.outerHTML), plain ? undefined : html)
 }
-export async function portableMd(doc) {
-  const demo = doc.text.includes('](assets/mangrove.jpg)') ? await exampleImage() : ''
-  return doc.text.replace(/(!\[[^\]\n]*\]\()(?:pasted:(\d+)|assets\/mangrove\.jpg)\)/g, (m, prefix, n) => {
-    const value = n == null ? demo : doc.images[Number(n)]
-    return value ? prefix + value + ')' : m
+export async function portableMd(doc, mapImage = (url) => url) {
+  const photos = scanPhotos(doc.text)
+  const demo = photos.some((p) => p.src === 'assets/mangrove.jpg') ? await exampleImage() : ''
+  return rewritePhotos(doc.text, photos, ({ caption, source, src, raw }) => {
+    const n = src.match(/^pasted:(\d+)$/)
+    const url = n ? doc.images[Number(n[1])] : src === 'assets/mangrove.jpg' ? demo : src
+    return url ? photoMarkup(caption, mapImage(url), source) : raw
   })
 }
 function standalone(root, doc) {
@@ -253,10 +266,7 @@ export async function exportFile(doc, kind) {
     lookup.set(url, path)
     return path
   }
-  const md = (await portableMd(doc)).replace(
-    /(!\[[^\]\n]*\]\()(data:image\/[^)]+)\)/gi,
-    (_, pre, src) => pre + saveImage(src) + ')',
-  )
+  const md = await portableMd(doc, saveImage)
   // 在独立文档中改写相对路径，避免浏览器向编辑器站点请求压缩包里的图片。
   document.implementation.createHTMLDocument('').adoptNode(root)
   for (const img of all('img', root)) img.setAttribute('src', saveImage(img.getAttribute('src')))
@@ -265,5 +275,9 @@ export async function exportFile(doc, kind) {
   pack['style.json'] = strToU8(
     JSON.stringify({ style: doc.style, author: doc.author, summary: doc.summary, name: doc.name }, null, 2),
   )
-  download(name + '.zip', zipSync(pack, { level: 1 }), 'application/zip')
+  if (Object.values(pack).reduce((total, a) => total + a.length, 0) > MAX_ARCHIVE)
+    throw new Error('图文包展开后超过 256 MB，请先压缩插图或分篇备份')
+  const zipped = zipSync(pack, { level: 1 })
+  if (zipped.length > MAX_ARCHIVE) throw new Error('图文包超过 256 MB，请先压缩插图或分篇备份')
+  download(name + '.zip', zipped, 'application/zip')
 }

@@ -233,17 +233,34 @@ export function setupEditor({ change, files, pasteHTML, ai }) {
       view.setState(state(text))
       view.scrollDOM.scrollTop = 0
     },
+    jump(line, select = false) {
+      const l = view.state.doc.line(Math.min(view.state.doc.lines, Math.max(1, Number(line))))
+      view.dispatch({
+        selection: { anchor: l.from, head: select ? l.to : l.from },
+        effects: EditorView.scrollIntoView(l.from, { y: 'center' }),
+      })
+      view.focus()
+    },
     focus: () => view.focus(),
   }
 }
 export function syncScroll(editor, preview, enabled) {
   const source = editor.view.scrollDOM
-  let owner, frame
+  let owner,
+    frame,
+    ignoreUntil = 0
   function bind(a, b) {
     a.addEventListener(
       'scroll',
       () => {
-        if (!enabled() || (owner && owner !== a) || !a.clientHeight || !b.clientHeight) return
+        if (
+          performance.now() < ignoreUntil ||
+          !enabled() ||
+          (owner && owner !== a) ||
+          !a.clientHeight ||
+          !b.clientHeight
+        )
+          return
         const max = a.scrollHeight - a.clientHeight
         if (max <= 0) return
         owner = a
@@ -258,4 +275,7 @@ export function syncScroll(editor, preview, enabled) {
   }
   bind(source, preview)
   bind(preview, source)
+  return () => {
+    ignoreUntil = performance.now() + 350
+  }
 }

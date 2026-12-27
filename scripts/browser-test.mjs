@@ -10,7 +10,12 @@ if (!server.listening) await new Promise((resolve) => server.once('listening', r
 const local = 'http://localhost:' + server.address().port + '/'
 const url =
   process.argv[2] === 'offline'
-    ? new URL('../.release/geshifang-studio-2.0.0.html', import.meta.url).href
+    ? new URL(
+        '../.release/geshifang-studio-' +
+          JSON.parse(await readFile('package.json', 'utf8')).version +
+          '.html',
+        import.meta.url,
+      ).href
     : process.argv[2] || local
 await mkdir('.tmp', { recursive: true })
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome', headless: true })
@@ -259,6 +264,148 @@ try {
   await waitText('#article strong', '摘要文字')
   assert.equal(await page.locator('#article script').count(), 0)
   logged('论文提纲、检查提醒、同名补图、多行公式、DOI、富文本粘贴')
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await click('#new')
+  await wait('#empty')
+  await edit(
+    '# 图文检查\n\n## 研究区\n\n见图 3，条件是 $x>0$。\n\n$$ E=mc^2 $$\n\n![图 1 变化](assets/mangrove.jpg)\n![图 1 海岸](assets/mangrove.jpg)\n\n## 结论\n\n[资料](https://doi.org/10.1000/Example) [别名](http://dx.doi.org/10.1000/example?utm_source=demo)',
+  )
+  await wait('[data-formula]')
+  await click('#publish')
+  await waitText('#checks', '图号重复')
+  assert.match(await text('#checks'), /正文提到图 3/)
+  await click('#close')
+  assert.equal(await page.locator('[data-reference]').count(), 1)
+  await click('#copy')
+  await waitText('#toast', '正文已复制')
+  const math = (await clipboard())['text/plain']
+  assert.match(math, /\$x>0\$/)
+  assert.match(math, /\$\$E=mc\^2\$\$/)
+  await click('#jumpList')
+  await page.locator('.toc-entry').filter({ hasText: '结论' }).click()
+  await wait('.cm-activeLineGutter')
+  assert.equal(await text('.cm-activeLineGutter'), '12')
+  await click('#article h2')
+  await page.waitForFunction(() => document.querySelector('.cm-activeLineGutter')?.textContent === '3')
+  await click('#locate')
+  await click('#gallery')
+  await click('#renumber')
+  await page.locator('[aria-label="来源与版权说明"]').first().fill('本人绘制')
+  await page.locator('#photos [type=checkbox]').nth(0).check()
+  await page.locator('#photos [type=checkbox]').nth(1).check()
+  await page.selectOption('#layout', 'compare')
+  await click('#group')
+  await wait('[data-slider] input')
+  await page.locator('[data-slider] input').fill('35')
+  assert.match(await page.locator('[data-slider] img').last().getAttribute('style'), /35%/)
+  await click('#copy')
+  await delay(250)
+  const pairClip = (await clipboard())['text/html']
+  assert.doesNotMatch(pairClip, /<input|clip-path|:::compare|data-line/)
+  assert.match(pairClip, /本人绘制/)
+  assert.match(pairClip, /图 2/)
+  const pairZip = await file('ZIP')
+  await page
+    .locator('#files')
+    .setInputFiles({ name: 'group.zip', mimeType: 'application/zip', buffer: pairZip.content })
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-slider] img[data-photo="0"]').length === 2,
+  )
+  await waitText('#article', '本人绘制')
+  await click('#gallery')
+  await click('#ungroup')
+  await page.locator('[data-slider]').waitFor({ state: 'detached' })
+  await click('#gallery')
+  await click('#bank')
+  await wait('.asset')
+  await click('.asset button')
+  await page.waitForFunction(() => document.querySelectorAll('#article [data-figure]').length === 3)
+  logged('大纲与双向定位、图号检查、DOI 合并、纯文本公式、交互对比与并排复制、素材复用')
+  const fixtures = Array.from({ length: 8 }, (_, i) => ({
+    name: 'img' + i + '.jpg',
+    mimeType: 'image/jpeg',
+    buffer: photo,
+  }))
+  const longText =
+    '# 多图回归\n\n' +
+    fixtures
+      .map(
+        (f, i) =>
+          '## 章节 ' +
+          i +
+          '\n\n![观察](' +
+          f.name +
+          ')\n\n' +
+          ('海岸植被与潮汐。'.repeat(12) + '\n\n').repeat(6),
+      )
+      .join('\n')
+  await page
+    .locator('#files')
+    .setInputFiles([
+      { name: 'long.md', mimeType: 'text/markdown', buffer: Buffer.from(longText) },
+      ...fixtures,
+    ])
+  await waitText('#headline', '多图回归')
+  await page.waitForFunction(() => document.querySelectorAll('#article img').length === 8)
+  await page.evaluate(() => (window.originalPhoto = document.querySelector('#article img')))
+  for (let i = 0; i < 4; i++) {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.insertText('追加文字' + i)
+    await waitText('#article', '追加文字' + i)
+    await page.evaluate(() => (document.querySelector('#toast').textContent = ''))
+    await page.keyboard.press('Control+s')
+    await waitText('#toast', '已保存当前版本')
+  }
+  const stats = await page.evaluate(async () => {
+    const req = (r) =>
+      new Promise((resolve, reject) => {
+        r.onsuccess = () => resolve(r.result)
+        r.onerror = () => reject(r.error)
+      })
+    const db = await req(indexedDB.open('geshifang-studio:2'))
+    const id = localStorage.getItem('geshifang-studio:2:current')
+    const records = await req(db.transaction('snapshots').objectStore('snapshots').index('doc').getAll(id))
+    const keys = new Set(records.flatMap((r) => r.doc.imageIds))
+    const stored = await req(
+      db
+        .transaction('media')
+        .objectStore('media')
+        .get([...keys][0]),
+    )
+    db.close()
+    return {
+      kept: window.originalPhoto === document.querySelector('#article img'),
+      num: records.length,
+      unique: keys.size,
+      images: records.map((x) => x.doc.imageIds.length),
+      embedded: JSON.stringify(records).includes('data:image/'),
+      asset: stored?.value?.startsWith('data:image/jpeg'),
+    }
+  })
+  assert.deepEqual(stats, {
+    kept: true,
+    num: 4,
+    unique: 1,
+    images: [8, 8, 8, 8],
+    embedded: false,
+    asset: true,
+  })
+  await click('#history')
+  await page.locator('#modal .row button').last().click()
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll('#article img').length === 8 &&
+      !document.querySelector('#article').textContent.includes('追加文字3'),
+  )
+  await click('#gallery')
+  await page.locator('.photo-info button').nth(1).click()
+  await page.waitForFunction(() => /压缩副本|较小/.test(document.querySelector('#toast').innerText))
+  await click('#photoApply')
+  await page.waitForFunction(() => document.querySelectorAll('#article img').length === 8)
+  logged('八图长文节点复用、四次历史去重、恢复副本、压缩保护')
+
   const old = await browser.newContext()
   const oldPage = await old.newPage()
   watch(oldPage)
@@ -291,6 +438,42 @@ try {
   assert.equal(await oldPage.locator('[data-setting=indent]').isChecked(), true)
   await old.close()
   logged('独立环境验证旧工作区、命名草稿、旧模板、旧手改预览提取')
+
+  const v2 = await browser.newContext()
+  const migrated = await v2.newPage()
+  watch(migrated)
+  const { newDocument } = await import('../src/model.js')
+  const seed = newDocument('# 原有稿件\n\n![原图](pasted:0)', {
+    images: ['data:image/jpeg;base64,' + photo.toString('base64')],
+  })
+  await migrated.addInitScript((doc) => {
+    const start = indexedDB.open('geshifang-studio:2', 1)
+    start.onupgradeneeded = () => {
+      const db = start.result
+      db.createObjectStore('articles', { keyPath: 'id' }).put(doc)
+      db.createObjectStore('styles', { keyPath: 'id' })
+      const snapshots = db.createObjectStore('snapshots', { keyPath: 'id' })
+      snapshots.createIndex('doc', 'docId')
+      snapshots.put({
+        id: 'seed',
+        docId: doc.id,
+        updated: 2,
+        doc: { ...doc, text: '# 历史副本\n\n![原图](pasted:0)', updated: 2 },
+      })
+    }
+    start.onsuccess = () => start.result.close()
+  }, seed)
+  await migrated.goto(url)
+  await migrated.locator('#article img').waitFor({ timeout: 7000 })
+  assert.equal(await migrated.locator('#headline').textContent(), '原有稿件')
+  await migrated.click('#history')
+  await migrated.locator('#modal .row button').first().click()
+  await migrated.waitForFunction(() => document.querySelector('#headline')?.innerText === '历史副本', null, {
+    timeout: 5000,
+  })
+  assert.equal(await migrated.locator('#article img').getAttribute('src'), seed.images[0])
+  await v2.close()
+  logged('从 2.0 数据库迁移草稿和历史，还原图片原始字节')
   if (!process.argv[2]) {
     for (const path of ['server.mjs', 'package.json', '.git/config', 'src/app.js', '%'])
       assert.equal((await fetch(local + path)).status, 404)

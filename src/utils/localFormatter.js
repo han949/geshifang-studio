@@ -1,3 +1,4 @@
+import { canonicalLink } from '../doi.js'
 import { ORDERED_LIST_RE, TASK_LIST_RE, UNORDERED_LIST_RE } from './textProcessor.js'
 
 // 围栏代码块：``` 或 ~~~，符号至少 3 个，允许最多 3 个前导空格与语言信息串（如 c++、objective-c）。
@@ -121,18 +122,20 @@ function renderFormula(tex, inline = false) {
 const MARKDOWN_LINK = /(!?)\[([^\]\n]*)\]\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)/g
 const MATH = /(?<![\\$])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?!\d|\$)/g
 
-function createInlineRenderer(footnotes, { images = [], links = true } = {}) {
+function createInlineRenderer(footnotes, { images = [], links = true, track = false } = {}) {
   const byUrl = new Map()
   function renderLink(label, href) {
+    const identity = canonicalLink(href)
+    if (!/^https?:/i.test(href)) href = identity
     const text = renderBold(escapeHtml(label || href))
     if (!/^(https?:\/\/[^\s]+|#[\w\u4e00-\u9fff-]+)$/i.test(href)) return `${text}（${escapeHtml(href)}）`
     if (!links || /^(?:#|https?:\/\/mp\.weixin\.qq\.com\/)/i.test(href))
       return `<a href="${escapeHtml(href)}" style="color:#2B6CB0;text-decoration:underline;">${text}</a>`
-    if (!byUrl.has(href)) {
+    if (!byUrl.has(identity)) {
       footnotes.push({ text: label, href })
-      byUrl.set(href, footnotes.length)
+      byUrl.set(identity, footnotes.length)
     }
-    return `${text}<sup style="color:#2B6CB0;font-weight:600;">[${byUrl.get(href)}]</sup>`
+    return `${text}<sup style="color:#2B6CB0;font-weight:600;">[${byUrl.get(identity)}]</sup>`
   }
   function renderImage(alt, target) {
     const key = target.match(/^pasted:(\d+)$/)
@@ -146,7 +149,11 @@ function createInlineRenderer(footnotes, { images = [], links = true } = {}) {
       alt && alt !== '图片'
         ? `<span data-caption style="display:block;text-align:center;font-size:13px;color:${MUTED_COLOR};line-height:1.6;margin:0 0 16px 0;">${escapeHtml(alt)}</span>`
         : ''
-    return `<img src="${escapeHtml(src)}" referrerpolicy="no-referrer" alt="${escapeHtml(alt)}" style="${IMG_STYLE}"/>${caption}`
+    const attr =
+      track && (key || target === 'assets/mangrove.jpg')
+        ? 'data-photo="' + (key ? key[1] : 'demo') + '"'
+        : 'src="' + escapeHtml(src) + '"'
+    return `<img ${attr} referrerpolicy="no-referrer" alt="${escapeHtml(alt)}" style="${IMG_STYLE}"/>${caption}`
   }
   return function renderInline(text) {
     const parts = []
@@ -334,6 +341,14 @@ export function formatLocally(
 
   const lines = rawText.replace(/\u0000/g, '').split('\n')
   const parts = []
+  let lineIndex = 0,
+    codeStart = 0,
+    indentStart = 0
+  const lineAttr = (index) =>
+    options.track ? ' data-line="' + (index + 1 + (options.offset || 0)) + '"' : ''
+  function emit(markup, index = lineIndex) {
+    parts.push(options.track ? markup.replace(/^<([a-z0-9]+)/i, (tag) => tag + lineAttr(index)) : markup)
+  }
   let inCodeBlock = false
   let codeBuffer = []
   let language = ''
@@ -358,9 +373,9 @@ export function formatLocally(
         const mark = item.checked
           ? '<span style="color:#07C160;font-weight:700;">☑</span>'
           : `<span style="color:${MUTED_COLOR};">☐</span>`
-        html += `<li style="${LI_STYLE}list-style:none;margin-left:-1.2em;">${mark} ${inner}`
+        html += `<li${lineAttr(item.line)} style="${LI_STYLE}list-style:none;margin-left:-1.2em;">${mark} ${inner}`
       } else {
-        html += `<li style="${LI_STYLE}">${inner}`
+        html += `<li${lineAttr(item.line)} style="${LI_STYLE}">${inner}`
       }
       for (const child of item.children) html += renderList(child, level + 1)
       html += '</li>'
@@ -371,7 +386,7 @@ export function formatLocally(
 
   function flushListStack() {
     if (!listRoots.length) return
-    parts.push(listRoots.map((list) => renderList(list)).join(''))
+    for (const list of listRoots) emit(renderList(list), list.items[0].line)
     listRoots = []
     listStack = []
   }
@@ -390,8 +405,9 @@ export function formatLocally(
 
   function flushCodeBlock() {
     if (!codeBuffer.length) return
-    parts.push(
+    emit(
       `<pre style="${CODE_BLOCK_STYLE}"><code data-language="${language}">${codeLinesToHtml(codeBuffer)}</code></pre>`,
+      codeStart,
     )
     codeBuffer = []
     fenceMarker = ''
@@ -400,11 +416,12 @@ export function formatLocally(
   function flushIndentCode() {
     if (!indentCodeBuffer.length) return
     const codeLines = indentCodeBuffer.map((l) => l.replace(/^(?:\t|    )/, ''))
-    parts.push(`<pre style="${CODE_BLOCK_STYLE}"><code>${codeLinesToHtml(codeLines)}</code></pre>`)
+    emit(`<pre style="${CODE_BLOCK_STYLE}"><code>${codeLinesToHtml(codeLines)}</code></pre>`, indentStart)
     indentCodeBuffer = []
   }
 
   for (let i = 0; i < lines.length; i++) {
+    lineIndex = i
     const line = lines[i]
     const fence = line.match(FENCE_RE)
 
@@ -417,6 +434,7 @@ export function formatLocally(
           flushListStack()
           flushIndentCode()
           inIndentCode = false
+          codeStart = i
           inCodeBlock = true
           fenceMarker = marker
           language = (info.trim().match(/^[a-z0-9_+#-]+/i)?.[0] || '').toLowerCase()
@@ -442,7 +460,7 @@ export function formatLocally(
       if (end > i + 1) {
         flushListStack()
         flushIndentCode()
-        parts.push(
+        emit(
           renderFormula(
             lines
               .slice(i + 1, end)
@@ -461,7 +479,7 @@ export function formatLocally(
       const table = tryReadTable(lines, i)
       if (table) {
         flushListStack()
-        parts.push(renderTable(table.rows, 1, headerBgColor, renderInline))
+        emit(renderTable(table.rows, 1, headerBgColor, renderInline))
         i = table.end - 1
         continue
       }
@@ -471,6 +489,7 @@ export function formatLocally(
     if (CODE_INDENT_RE.test(line) && !isListType(classifyLine(line).type)) {
       if (!inIndentCode) {
         flushListStack()
+        indentStart = i
         inIndentCode = true
         indentCodeBuffer = []
       }
@@ -502,7 +521,7 @@ export function formatLocally(
 
     if (c.type === 'hr') {
       flushListStack()
-      parts.push('<hr style="border:none;border-top:1px solid #E5E6EB;margin:20px 0;" />')
+      emit('<hr style="border:none;border-top:1px solid #E5E6EB;margin:20px 0;" />')
       continue
     }
 
@@ -543,6 +562,7 @@ export function formatLocally(
       }
 
       context.list.items.push({
+        line: i,
         text: c.text,
         type: c.type === 'task' ? 'task' : listTag,
         checked: c.checked,
@@ -559,26 +579,26 @@ export function formatLocally(
     flushListStack()
 
     if (c.type === 'h1') {
-      parts.push(`<h1 style="${H1}">${renderInline(c.text)}</h1>`)
+      emit(`<h1 style="${H1}">${renderInline(c.text)}</h1>`)
     } else if (c.type === 'h2') {
-      parts.push(`<h2 style="${H2}">${renderInline(c.text)}</h2>`)
+      emit(`<h2 style="${H2}">${renderInline(c.text)}</h2>`)
     } else if (c.type === 'h3') {
-      parts.push(`<h3 style="${H3}">${renderInline(c.text)}</h3>`)
+      emit(`<h3 style="${H3}">${renderInline(c.text)}</h3>`)
     } else if (c.type === 'h4') {
-      parts.push(`<h4 style="${H4}">${renderInline(c.text)}</h4>`)
+      emit(`<h4 style="${H4}">${renderInline(c.text)}</h4>`)
     } else if (c.type === 'bq') {
       // 连续的引用行合并为同一个引用块，避免左侧色条断开
       bqBuffer.push(renderInline(c.text))
       if (nextC.type !== 'bq') {
-        parts.push(`<blockquote style="${BQ_STYLE}">${bqBuffer.join('<br>')}</blockquote>`)
+        emit(`<blockquote style="${BQ_STYLE}">${bqBuffer.join('<br>')}</blockquote>`, i - bqBuffer.length + 1)
         bqBuffer = []
       }
     } else if (c.type === 'formula') {
-      parts.push(renderFormula(c.text))
+      emit(renderFormula(c.text))
     } else if (c.type === 'img') {
-      parts.push(renderInline(c.text))
+      emit(renderInline(c.text))
     } else if (c.type === 'p') {
-      parts.push(`<p style="${P_STYLE}">${renderInline(c.text)}</p>`)
+      emit(`<p style="${P_STYLE}">${renderInline(c.text)}</p>`)
     }
   }
 
@@ -595,7 +615,7 @@ export function formatLocally(
       const label = link.text && link.text !== link.href ? `${escapeHtml(link.text)}：` : ''
       refs += `<p data-reference style="font-size:12px; color:${MUTED_COLOR}; line-height:1.8; overflow-wrap:break-word; word-break:break-all; margin:0 0 4px 0;">[${i + 1}] ${label}${escapeHtml(link.href)}</p>`
     })
-    parts.push(refs)
+    emit(refs)
   }
 
   return parts.join('\n')

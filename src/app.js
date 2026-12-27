@@ -2,6 +2,7 @@ import { $, all, on, icon, el, action, initUI, toast, protect, menu, modal, clos
 import { newDocument, setTitle, articleTitle, safeName } from './model.js'
 import {
   openStudio,
+  hydrateDocument,
   demo,
   localGet,
   localSet,
@@ -29,6 +30,8 @@ import {
   resolveLocalName,
 } from './files.js'
 
+import { scanPhotos, photoMarkup, rewritePhotos, updateSlider } from './layout.js'
+import { writingTools } from './workbench.js'
 import { outlines } from './outlines.js'
 
 initUI()
@@ -68,6 +71,7 @@ function redraw() {
   rendered = false
   try {
     render(doc)
+    workbench.refresh()
     rendered = true
   } catch (err) {
     console.error(err)
@@ -241,7 +245,11 @@ async function historyPanel() {
       action(
         'ArchiveRestore',
         '恢复副本',
-        () => switchTo({ ...item.doc, id: crypto.randomUUID(), updated: Date.now() }, true),
+        async () =>
+          switchTo(
+            { ...(await hydrateDocument(item.doc)), id: crypto.randomUUID(), updated: Date.now() },
+            true,
+          ),
         'outline',
       ),
     )
@@ -256,12 +264,11 @@ async function handleFiles(chosen) {
     if (current !== doc) throw new Error('已切换草稿，请重新插入')
     const first = doc.images.length
     const used = new Set()
-    const mapped = doc.text.replace(/(!\[[^\]\n]*\]\()([^)]+)\)/g, (m, prefix, src) => {
-      const name = resolveLocalName(src)
-      const index = chosen.findIndex((f) => name && f.name === name)
-      if (index < 0 || src === 'assets/mangrove.jpg') return m
+    const mapped = rewritePhotos(doc.text, scanPhotos(doc.text), ({ caption, src, source, raw }) => {
+      const index = chosen.findIndex((f) => resolveLocalName(src) === f.name)
+      if (index < 0 || src === 'assets/mangrove.jpg') return raw
       used.add(index)
-      return prefix + 'pasted:' + (first + index) + ')'
+      return photoMarkup(caption, 'pasted:' + (first + index), source)
     })
     const md = images
       .map((data, i) => (used.has(i) ? '' : '![图片](pasted:' + (first + i) + ')'))
@@ -431,12 +438,16 @@ async function publish() {
 on('publish', publish)
 on('article', (e) => {
   const img = e.target.closest('img')
-  if (img && !img.hasAttribute('data-formula')) {
+  if (img && !img.closest('[data-slider]') && !img.hasAttribute('data-formula')) {
     e.preventDefault()
     const body = modal('文章配图')
     const view = el('img', 'cover')
     view.src = img.src
     body.append(view, el('p', 'muted', img.alt))
+    if (img.dataset.index)
+      body.append(
+        action('Pencil', '编辑图注与来源', () => workbench.photos(Number(img.dataset.index)), 'outline'),
+      )
     if (img.src.startsWith('data:') || img.getAttribute('src') === 'assets/mangrove.jpg') {
       body.append(
         action(
@@ -594,7 +605,7 @@ on('help', () => {
     <h3>常用快捷键</h3><div id="keys"></div>
     <h3>数据与备份</h3>
     <p>稿件和模板只保存在当前浏览器。用图文包在设备之间搬运文章，网络图片需要联网加载。AI 辅助位于编辑工具栏的更多菜单中。</p>
-    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.0.0 · GitHub</a>`,
+    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.1.0 · GitHub</a>`,
   )
   for (const [label, key] of [
     ['保存版本', 'Ctrl + S'],
@@ -634,7 +645,9 @@ document.addEventListener(
     }
   }),
 )
-syncScroll(editor, $('canvas'), () => sync)
+const pauseSync = syncScroll(editor, $('canvas'), () => sync)
+const workbench = writingTools({ editor, get: () => doc, pauseSync, exitFocus, setPane, change, save })
+$('article').addEventListener('input', updateSlider)
 displaySync()
 toggleDark(localGet('dark') === 'true')
 if (localGet('width') === 'phone') $('phone').click()

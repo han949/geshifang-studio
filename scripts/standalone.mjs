@@ -34,6 +34,7 @@ const index = (await readFile('dist/index.html', 'utf8'))
     <script>${code}</script></body>`,
   )
 await mkdir('.release', { recursive: true })
-const out = '.release/geshifang-studio-2.0.0.html'
+const version = JSON.parse(await readFile('package.json', 'utf8')).version
+const out = '.release/geshifang-studio-' + version + '.html'
 await writeFile(out, index)
 console.log(out, Buffer.byteLength(index), 'bytes')

@@ -55,7 +55,7 @@ export function validateRenderedStructure(markdown, html) {
   return { valid, expected, actualItems }
 }
 
-export function preprocessText(text) {
+export function preprocessText(text, preserveLines = false) {
   if (!text || typeof text !== 'string') return ''
 
   // 统一换行符后逐行处理：围栏代码块内的内容必须原样保留
@@ -96,10 +96,13 @@ export function preprocessText(text) {
     const cleaned = trimmedEnd.replace(ZERO_WIDTH_RE, '')
     // 部分 HTML → Markdown 转换器会在段落间生成单独的反斜杠作为硬换行占位，
     // 它不属于正文，也不应被渲染成一个段落。
-    if (cleaned.trim() === '\\') continue
+    if (cleaned.trim() === '\\') {
+      if (preserveLines) out.push('')
+      continue
+    }
     if (!cleaned.trim()) {
       blankRun += 1
-      if (blankRun > 1) continue
+      if (blankRun > 1 && !preserveLines) continue
       out.push('')
       continue
     }
@@ -107,5 +110,5 @@ export function preprocessText(text) {
     out.push(cleaned)
   }
 
-  return out.join('\n').replace(/^\n+|\n+$/g, '')
+  return preserveLines ? out.join('\n') : out.join('\n').replace(/^\n+|\n+$/g, '')
 }

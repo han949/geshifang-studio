@@ -1,3 +1,4 @@
+import { decoratePhotos, scanPhotos, reviewFigures } from './layout.js'
 import { formatLocally } from './utils/localFormatter.js'
 import { preprocessText } from './utils/textProcessor.js'
 import { htmlToPlainText } from './utils/htmlText.js'
@@ -123,49 +124,109 @@ function applyTheme(root, style) {
   if (root.firstElementChild) root.firstElementChild.style.marginTop = '0'
   customStyle(root, style.css)
 }
+
+const blockKeys = new WeakMap()
+function updateBlocks(root, nextRoot, doc) {
+  // 离屏构造只包含轻量图片索引的结构。复用未改动的节点，避免下载或解码已有图片。
+  const previous = new Map()
+  for (const item of [...root.children]) {
+    const key = blockKeys.get(item)
+    if (!previous.has(key)) previous.set(key, [])
+    previous.get(key).push(item)
+  }
+  const desired = []
+  const inserts = []
+  root.style.cssText = nextRoot.style.cssText
+  for (const candidate of [...nextRoot.children]) {
+    const key = candidate.outerHTML.replace(/ data-line="\d+"/g, '')
+    const queue = previous.get(key)
+    const old = queue?.shift()
+    if (old) {
+      const indices = all('[data-line]', candidate)
+      if (candidate.dataset.line) old.dataset.line = candidate.dataset.line
+      all('[data-line]', old).forEach((child, i) => {
+        if (indices[i]) child.dataset.line = indices[i].dataset.line
+      })
+      desired.push(old)
+    } else {
+      blockKeys.set(candidate, key)
+      desired.push(candidate)
+      inserts.push(candidate)
+    }
+  }
+  for (const queue of previous.values()) for (const item of queue) item.remove()
+  let cursor = root.firstElementChild
+  for (const item of desired) {
+    if (item !== cursor) root.insertBefore(item, cursor)
+    cursor = item.nextElementSibling
+  }
+  const tasks = []
+  for (const item of inserts) {
+    const find = (selector) => (item.matches(selector) ? [item, ...all(selector, item)] : all(selector, item))
+    for (const img of find('img')) {
+      img.onerror = () => (img.dataset.broken = '')
+      img.onload = () => delete img.dataset.broken
+      if (img.dataset.photo != null) {
+        img.src =
+          img.dataset.photo === 'demo'
+            ? $('bundled-photo')
+              ? 'data:image/jpeg;base64,' + $('bundled-photo').textContent
+              : 'assets/mangrove.jpg'
+            : doc.images[Number(img.dataset.photo)]
+      }
+    }
+    const code = find('pre code[data-language]')
+    if (code.length) tasks.push(import('./highlight.js').then((m) => code.forEach(m.highlight)))
+    for (const node of find('[data-math]')) tasks.push(drawFormula(node))
+  }
+  return tasks
+}
 let pending = Promise.resolve()
 let last = {}
+let previousDoc
+const inflight = new Set()
 export function render(doc) {
   const { style: s, text } = doc
   const { title, body } = splitTitle(text)
   const source = s.includeTitle ? text : body
+  const offset = text.slice(0, text.length - source.length).split('\n').length - 1
   const markup = formatLocally(
-    preprocessText(source),
+    preprocessText(source, true),
     s.headerBg || s.accent,
     ...[1, 2, 3, 4].flatMap((i) => [s['h' + i + 'Color'] || s.accent, s['h' + i + 'Size'] + 'px']),
-    { images: doc.images, links: s.links },
+    { images: doc.images, links: s.links, track: true, offset },
   )
   const root = $('article')
-  root.innerHTML = markup
-  const bundled = $('bundled-photo')
-  if (bundled)
-    for (const img of all('img[src="assets/mangrove.jpg"]', root))
-      img.src = 'data:image/jpeg;base64,' + bundled.textContent
+  if (previousDoc !== doc) {
+    root.replaceChildren()
+    previousDoc = doc
+  }
+  const template = el('template')
+  template.innerHTML = markup
+  const staged = template.content.ownerDocument.createElement('article')
+  staged.append(template.content)
   const plain = htmlToPlainText(markup.split('<p data-reference-heading')[0])
   const count = wordCount(plain)
   const minutes = Math.max(1, Math.ceil(count / 350))
-  const tasks = []
-  for (const img of all('img', root)) {
-    img.onerror = () => {
-      img.dataset.broken = ''
-    }
-    img.onload = () => {
-      delete img.dataset.broken
-    }
-  }
   const lead =
-    all('p:not([data-math],[data-reference],[data-reference-heading])', root)
+    all('p:not([data-math],[data-reference],[data-reference-heading])', staged)
       .map((p) => p.textContent.trim())
-      .find(Boolean) || ''
+      .find((t) => t && !t.startsWith(':::')) || ''
   const summary =
     lead.length <= 100
       ? lead
       : lead.slice(0, 99).match(/^.*[。！？.!?]/u)?.[0] || Array.from(lead).slice(0, 99).join('') + '…'
-  applyTheme(root, s)
-  const code = all('pre code[data-language]', root)
-  if (code.length) tasks.push(import('./highlight.js').then((m) => code.forEach(m.highlight)))
-  for (const node of all('[data-math]', root)) tasks.push(drawFormula(node))
-  pending = Promise.all(tasks)
+  applyTheme(staged, s)
+  decoratePhotos(staged, doc, scanPhotos(text))
+  for (const task of updateBlocks(root, staged, doc)) {
+    inflight.add(task)
+    task.then(
+      () => inflight.delete(task),
+      () => inflight.delete(task),
+    )
+  }
+  pending = Promise.all([...inflight])
+
   const head = title || doc.name
   $('article-head').hidden = !head || (s.includeTitle && !!title)
   $('headline').textContent = head
@@ -188,7 +249,7 @@ export const ready = async () => {
 }
 export function review(doc) {
   const root = $('article')
-  const issues = []
+  const issues = reviewFigures(root)
   const missing = all('[data-missing-image]', root).length
   const bad = all('img', root).filter((i) => i.complete && !i.naturalWidth).length
   const imgs = all('img:not([data-formula])', root)
