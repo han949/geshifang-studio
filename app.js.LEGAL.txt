@@ -1,0 +1,90 @@
+Bundled license information:
+
+lucide/dist/esm/defaultAttributes.mjs:
+lucide/dist/esm/createElement.mjs:
+lucide/dist/esm/icons/archive-arrow-up.mjs:
+lucide/dist/esm/icons/book-open.mjs:
+lucide/dist/esm/icons/bookmark-plus.mjs:
+lucide/dist/esm/icons/check.mjs:
+lucide/dist/esm/icons/chevron-down.mjs:
+lucide/dist/esm/icons/chevron-right.mjs:
+lucide/dist/esm/icons/circle-check.mjs:
+lucide/dist/esm/icons/circle-question-mark.mjs:
+lucide/dist/esm/icons/clipboard-check.mjs:
+lucide/dist/esm/icons/clipboard-copy.mjs:
+lucide/dist/esm/icons/clipboard.mjs:
+lucide/dist/esm/icons/cloud-check.mjs:
+lucide/dist/esm/icons/cloud-off.mjs:
+lucide/dist/esm/icons/code-xml.mjs:
+lucide/dist/esm/icons/copy.mjs:
+lucide/dist/esm/icons/download.mjs:
+lucide/dist/esm/icons/ellipsis-vertical.mjs:
+lucide/dist/esm/icons/ellipsis.mjs:
+lucide/dist/esm/icons/external-link.mjs:
+lucide/dist/esm/icons/eye.mjs:
+lucide/dist/esm/icons/file-archive.mjs:
+lucide/dist/esm/icons/file-code-corner.mjs:
+lucide/dist/esm/icons/file-down.mjs:
+lucide/dist/esm/icons/file-image.mjs:
+lucide/dist/esm/icons/file-input.mjs:
+lucide/dist/esm/icons/file-plus-corner.mjs:
+lucide/dist/esm/icons/file-text.mjs:
+lucide/dist/esm/icons/file-up.mjs:
+lucide/dist/esm/icons/folder-open.mjs:
+lucide/dist/esm/icons/heading-1.mjs:
+lucide/dist/esm/icons/heading-2.mjs:
+lucide/dist/esm/icons/heading-3.mjs:
+lucide/dist/esm/icons/heading-4.mjs:
+lucide/dist/esm/icons/image.mjs:
+lucide/dist/esm/icons/italic.mjs:
+lucide/dist/esm/icons/letter-b.mjs:
+lucide/dist/esm/icons/letter-h.mjs:
+lucide/dist/esm/icons/link-horizontal-off.mjs:
+lucide/dist/esm/icons/link-horizontal.mjs:
+lucide/dist/esm/icons/list-checks.mjs:
+lucide/dist/esm/icons/list-ordered.mjs:
+lucide/dist/esm/icons/list-tree.mjs:
+lucide/dist/esm/icons/list.mjs:
+lucide/dist/esm/icons/maximize-2.mjs:
+lucide/dist/esm/icons/minimize-2.mjs:
+lucide/dist/esm/icons/minus.mjs:
+lucide/dist/esm/icons/monitor.mjs:
+lucide/dist/esm/icons/moon.mjs:
+lucide/dist/esm/icons/notebook-text.mjs:
+lucide/dist/esm/icons/palette.mjs:
+lucide/dist/esm/icons/pencil.mjs:
+lucide/dist/esm/icons/pilcrow.mjs:
+lucide/dist/esm/icons/plus.mjs:
+lucide/dist/esm/icons/printer.mjs:
+lucide/dist/esm/icons/redo-2.mjs:
+lucide/dist/esm/icons/rotate-ccw-clock.mjs:
+lucide/dist/esm/icons/rotate-ccw.mjs:
+lucide/dist/esm/icons/search.mjs:
+lucide/dist/esm/icons/separator-horizontal.mjs:
+lucide/dist/esm/icons/sigma.mjs:
+lucide/dist/esm/icons/sliders-horizontal.mjs:
+lucide/dist/esm/icons/smartphone.mjs:
+lucide/dist/esm/icons/sparkles.mjs:
+lucide/dist/esm/icons/square-pen.mjs:
+lucide/dist/esm/icons/strikethrough.mjs:
+lucide/dist/esm/icons/sun.mjs:
+lucide/dist/esm/icons/table-2.mjs:
+lucide/dist/esm/icons/text-align-start.mjs:
+lucide/dist/esm/icons/text-cursor-input.mjs:
+lucide/dist/esm/icons/text-quote.mjs:
+lucide/dist/esm/icons/trash.mjs:
+lucide/dist/esm/icons/triangle-exclamation-point.mjs:
+lucide/dist/esm/icons/type.mjs:
+lucide/dist/esm/icons/undo-2.mjs:
+lucide/dist/esm/icons/x.mjs:
+lucide/dist/esm/lucide.mjs:
+  /**
+   * @license lucide v1.96.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */
+
+dompurify/dist/purify.es.mjs:
+  /*! @license DOMPurify 3.5.2 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.5.2/LICENSE */
+  /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */

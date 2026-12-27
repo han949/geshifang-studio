@@ -1,0 +1,6 @@
+var h=new Set(["p","div","section","article","header","footer","h1","h2","h3","h4","h5","h6","li","blockquote","pre","tr","ul","ol","table","hr"]),g={amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:"\xA0"};function p(r,n){let e="";for(let i=n+1;i<r.length;i++){let t=r[i];if(e){t===e&&(e="");continue}if(t==='"'||t==="'"){e=t;continue}if(t===">")return i}return-1}function d(r){return r.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g,(n,e)=>{if(e[0]==="#"){let c=e[1]==="x"||e[1]==="X"?parseInt(e.slice(2),16):parseInt(e.slice(1),10);return Number.isInteger(c)&&c<=1114111?String.fromCodePoint(c):n}let i=g[e.toLowerCase()];return i===void 0?n:i})}function x(r){if(!r)return"";let n=String(r),e="",i=0,t="";for(;i<n.length;){let c=n.indexOf("<",i),u=c===-1?n.length:c;if(t||(e+=n.slice(i,u)),c===-1)break;let s=p(n,c);if(s===-1){t||(e+=n.slice(c));break}let l=n.slice(c+1,s);i=s+1;let a=l.match(/^\/?\s*([a-zA-Z][a-zA-Z0-9-]*)/);if(!a)continue;let f=/^\s*\//.test(l),o=a[1].toLowerCase();if(t){f&&o===t&&(t="");continue}if(!f&&(o==="script"||o==="style")){t=o;continue}if(o==="br"||o==="hr"){e+=`
+`;continue}f&&(h.has(o)?e+=`
+`:(o==="td"||o==="th")&&(e+="	"))}return d(e).replace(/\u00A0/g," ").replace(/[ \t]+\n/g,`
+`).replace(/\n{3,}/g,`
+
+`).trim()}export{x as a};
