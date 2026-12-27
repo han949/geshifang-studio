@@ -1,0 +1,45 @@
+{
+  "name": "geshifang-studio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "格式坊 · 面向科研科普和技术长文的微信公众号 Markdown 编辑器",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:han949/geshifang-studio",
+  "homepage": "https://han949.github.io/geshifang-studio/",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "standalone": "npm run build && node scripts/standalone.mjs",
+    "start": "npm run build && node server.mjs",
+    "dev": "node scripts/build.mjs --watch",
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "npm run build && node scripts/browser-test.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
+    "dompurify": "^3.5.2",
+    "fflate": "^0.8.4",
+    "highlight.js": "^11.13.0",
+    "html2canvas": "^1.4.1",
+    "lucide": "^1.96.0",
+    "mathjax": "^3.2.2",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6"
+  }
+}

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="为科普文章、论文解读和 GIS 教程设计的公众号 Markdown 编辑器。实时预览、图文排版、公式、代码、外链脚注及复制发布。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src 'self' data: blob: https: http:;style-src 'self' 'unsafe-inline';connect-src 'self';object-src 'none';base-uri 'none';form-action 'none'">
+  <title>格式坊 · 公众号排版</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="./studio.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body data-pane="editor">
+  <header id="top">
+    <div class="brand"><img src="./mark.svg" width="34" height="34" alt="">格式坊</div>
+    <span class="vline"></span>
+    <div class="new-group"><button id="new" title="新建空白文章"><i data-icon="Plus"></i><span>新建</span></button><button id="outline" title="用提纲新建文章"><i data-icon="ChevronDown" class="tiny"></i></button></div>
+    <button id="drafts" title="打开草稿箱"><i data-icon="FolderOpen"></i><span>草稿箱</span></button>
+    <span id="status" role="status"></span>
+    <span class="space"></span>
+    <button class="icon desktop" id="history" title="版本历史"><i data-icon="History"></i></button>
+    <button class="icon desktop" id="dark" title="切换深浅色"><i data-icon="Moon"></i></button>
+    <button class="icon desktop" id="help" title="使用说明和快捷键"><i data-icon="CircleHelp"></i></button>
+    <span class="vline desktop"></span>
+    <button id="export" class="outline" title="导出文件"><i data-icon="Download"></i><span>导出</span><i data-icon="ChevronDown" class="tiny"></i></button>
+    <button id="publish" class="outline" title="发布检查"><i data-icon="ClipboardCheck"></i><span>发布检查</span></button>
+    <div class="primary-group">
+      <button id="copy" title="复制带格式的正文"><i data-icon="Copy"></i><span>复制到公众号</span></button>
+      <button id="copyOptions" title="更多复制选项"><i data-icon="ChevronDown" class="small"></i></button>
+    </div>
+  </header>
+  <nav id="mobile"><button data-tab="editor">编辑</button><button data-tab="viewer">预览</button><button data-tab="styles">样式</button><button id="more">更多<i data-icon="ChevronDown" class="tiny"></i></button></nav>
+  <main>
+    <section id="editor" aria-label="编辑原文">
+      <div class="bar">
+        <h2><i data-icon="SquarePen"></i>Markdown 编辑</h2>
+        <span class="space"></span>
+        <button id="import" title="从文件导入"><i data-icon="FileUp"></i>导入</button>
+        <button class="icon" id="search" title="查找与替换 (Ctrl + F)"><i data-icon="Search"></i></button>
+        <button class="icon focus" title="专注编辑"><i data-icon="Maximize2"></i></button>
+      </div>
+      <div class="tools" role="toolbar" aria-label="编辑工具栏">
+        <button class="icon" id="undo" title="撤销 (Ctrl + Z)"><i data-icon="Undo2"></i></button>
+        <button class="icon" id="redo" title="重做 (Ctrl + Y)"><i data-icon="Redo2"></i></button>
+        <span class="vline"></span>
+        <button id="headings" title="正文和标题"><i data-icon="Heading"></i><i class="tiny" data-icon="ChevronDown"></i></button>
+        <button class="icon" data-md="bold" title="加粗 (Ctrl + B)"><i data-icon="Bold"></i></button>
+        <button class="icon" data-md="italic" title="斜体 (Ctrl + I)"><i data-icon="Italic"></i></button>
+        <button class="icon optional" data-md="strike" title="删除线"><i data-icon="Strikethrough"></i></button>
+        <span class="vline"></span>
+        <button class="icon" data-md="quote" title="引用"><i data-icon="TextQuote"></i></button>
+        <button class="icon" data-md="bullet" title="无序列表"><i data-icon="List"></i></button>
+        <button class="icon optional" data-md="ordered" title="有序列表"><i data-icon="ListOrdered"></i></button>
+        <span class="vline"></span>
+        <button class="icon" id="link" title="插入链接 (Ctrl + K)"><i data-icon="Link2"></i></button>
+        <button class="icon" id="image" title="插入图片"><i data-icon="Image"></i></button>
+        <button class="icon" data-md="table" title="插入表格"><i data-icon="Table2"></i></button>
+        <button class="icon optional" data-md="code" title="代码"><i data-icon="CodeXml"></i></button>
+        <button class="icon" id="inserts" title="更多编辑工具"><i data-icon="Ellipsis"></i></button>
+      </div>
+      <div id="cm"></div>
+      <footer id="stats">
+        <span id="count"></span><span id="readtime"></span>
+        <span class="space"></span>
+        <button id="sync" aria-pressed="true" title="同步滚动原文和预览"><i data-icon="Link2"></i>同步滚动</button>
+      </footer>
+    </section>
+    <section id="viewer" aria-label="预览排版">
+      <div class="bar">
+        <h2><i data-icon="Eye"></i>实时预览</h2>
+        <span class="space"></span>
+        <div class="switcher">
+          <button id="wide" title="自适应宽度" aria-pressed="true"><i data-icon="Monitor"></i><span>电脑</span></button>
+          <button id="phone" title="375 像素手机预览" aria-pressed="false"><i data-icon="Smartphone"></i><span>手机</span></button>
+        </div>
+        <span class="vline"></span>
+        <button class="icon focus" title="放大预览"><i data-icon="Maximize2"></i></button>
+      </div>
+      <div id="canvas">
+        <div id="paper">
+          <div id="article-head">
+            <h1 id="headline"></h1>
+            <div id="byline"><span id="author"></span><span id="meta"></span></div>
+          </div>
+          <article id="article"></article>
+          <div id="empty" hidden>在编辑区输入正文，这里会实时显示排版效果。</div>
+        </div>
+      </div>
+    </section>
+    <aside id="styles" aria-label="样式设置">
+      <div class="bar">
+        <h2><i data-icon="Palette"></i>排版样式</h2><span class="space"></span>
+        <button id="reset" title="恢复默认样式"><i data-icon="RotateCcw"></i>重置</button>
+      </div>
+      <div class="settings">
+        <section>
+          <div class="label">主题模板<span class="space"></span><button id="templates">我的模板<i data-icon="ChevronRight" class="tiny"></i></button></div>
+          <div id="themes"></div>
+        </section>
+        <section>
+          <div class="label">正文设置</div>
+          <div class="control">正文字体<select id="font" data-setting="font" aria-label="正文字体">
+            <option value="sans">系统默认</option><option value="serif">宋体</option><option value="kai">楷体</option><option value="mono">等宽字体</option>
+          </select></div>
+          <div class="control">文字大小<div class="stepper"><button data-step="-1" title="减小字号"><i data-icon="Minus"></i></button><output id="size"></output><button data-step="1" title="增大字号"><i data-icon="Plus"></i></button></div></div>
+          <label class="control">行间距<select id="leading" data-setting="leading"><option>1.5</option><option>1.6</option><option>1.7</option><option>1.8</option><option>1.9</option><option>2.0</option><option>2.2</option></select></label>
+          <label class="control">段后间距<select id="gap" data-setting="gap"></select></label>
+          <label class="control">主题色<span class="swatch"><input type="color" id="accent" data-setting="accent"><output id="hex"></output><i data-icon="ChevronDown" class="tiny"></i></span></label>
+          <label class="control">首行缩进<input type="checkbox" role="switch" data-setting="indent"></label>
+        </section>
+        <section>
+          <div class="label">文章设置</div>
+          <label class="control" title="将普通网页和论文链接汇总到文末">外链转脚注<input type="checkbox" role="switch" data-setting="links"></label>
+          <label class="control">小标题自动编号<input type="checkbox" role="switch" data-setting="number"></label>
+          <label class="control">生成文章目录<input type="checkbox" role="switch" data-setting="toc"></label>
+          <label class="control" title="默认把首行 # 标题留给公众号标题栏">正文包含标题<input type="checkbox" role="switch" data-setting="includeTitle"></label>
+          <button id="advanced"><i data-icon="SlidersHorizontal"></i>标题、表格与自定义 CSS <i data-icon="ChevronRight" class="small"></i></button>
+        </section>
+      </div>
+      <footer><button id="saveTemplate" class="outline"><i data-icon="BookmarkPlus"></i>保存为模板</button></footer>
+    </aside>
+  </main>
+  <input id="files" hidden type="file" multiple accept=".md,.markdown,.txt,.html,.htm,.zip,image/png,image/jpeg,image/gif,image/webp">
+  <input id="photo" hidden type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp">
+  <input id="jsonfile" hidden type="file" accept=".json">
+  <div id="menu" hidden></div>
+  <dialog id="dialog">
+    <div class="modal-title"><h2 id="dialog-title"></h2><span class="space"></span><button class="icon" id="close" title="关闭"><i data-icon="X"></i></button></div>
+    <div id="modal"></div>
+  </dialog>
+  <div id="toast" hidden role="status"></div>
+  <noscript>格式坊需要启用 JavaScript。</noscript>
+</body>
+</html>
