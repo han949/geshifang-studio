@@ -182,9 +182,14 @@ async function showDrafts() {
     b.append(label)
     row.append(
       b,
-      action('Copy', '副本', () =>
+      action('Copy', '副本', async () =>
         switchTo(
-          { ...d, id: crypto.randomUUID(), updated: Date.now(), text: setTitle(d, listTitle(d) + ' - 副本') },
+          {
+            ...(await hydrateDocument(d)),
+            id: crypto.randomUUID(),
+            updated: Date.now(),
+            text: setTitle(d, listTitle(d) + ' - 副本'),
+          },
           true,
         ),
       ),
@@ -605,7 +610,7 @@ on('help', () => {
     <h3>常用快捷键</h3><div id="keys"></div>
     <h3>数据与备份</h3>
     <p>稿件和模板只保存在当前浏览器。用图文包在设备之间搬运文章，网络图片需要联网加载。AI 辅助位于编辑工具栏的更多菜单中。</p>
-    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.1.0 · GitHub</a>`,
+    <a href="https://github.com/han949/geshifang-studio" target="_blank" rel="noopener">格式坊 Studio v2.1.1 · GitHub</a>`,
   )
   for (const [label, key] of [
     ['保存版本', 'Ctrl + S'],

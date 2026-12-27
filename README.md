@@ -69,7 +69,7 @@ npm start
 | `npm run dev` | 监听 JS 和 CSS，更改 public 中的静态资源后需重新构建 |
 | `npm test` | 运行排版、文本、样式和迁移单元测试 |
 | `npm run test:e2e` | 重新构建并在本机 Chrome 的临时浏览器配置中检查编辑、剪贴板、预览和导出 |
-| `npm run standalone` | 生成 `dist/` 和 `.release/geshifang-studio-2.1.0.html` |
+| `npm run standalone` | 生成 `dist/` 和 `.release/geshifang-studio-2.1.1.html` |
 | `node scripts/browser-test.mjs offline` | 回归检查上一步生成的离线版 |
 
 静态托管只需发布干净构建的 `dist/` 内容。站点使用相对路径，可部署在项目子目录下。为保证剪贴板正常工作，请使用 HTTPS 或 localhost。

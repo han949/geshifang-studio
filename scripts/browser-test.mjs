@@ -405,6 +405,16 @@ try {
   await click('#photoApply')
   await page.waitForFunction(() => document.querySelectorAll('#article img').length === 8)
   logged('八图长文节点复用、四次历史去重、恢复副本、压缩保护')
+  const beforeDuplicate = await page.locator('#article img').evaluateAll((items) => items.map((i) => i.src))
+  await click('#drafts')
+  await page.locator('#modal .row').filter({ hasText: '当前 ·' }).getByText('副本', { exact: true }).click()
+  await waitText('#headline', '多图回归 - 副本')
+  assert.deepEqual(
+    await page.locator('#article img').evaluateAll((items) => items.map((i) => i.src)),
+    beforeDuplicate,
+  )
+  assert.equal(await page.locator('#article [data-missing-image]').count(), 0)
+  logged('草稿箱原稿和新副本的所有本地图片内容一致')
 
   const old = await browser.newContext()
   const oldPage = await old.newPage()
